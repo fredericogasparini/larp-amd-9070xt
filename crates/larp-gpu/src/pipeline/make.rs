@@ -987,7 +987,7 @@ pub(crate) fn ready(p: &Arc<Pending>) -> Option<&HostPipeline> {
         // one-time draw unknown to [`Pending::lasting`] is lost for a few
         // frames, never forever.
         let within_drop_frames =
-            frame.saturating_sub(p.asked.load(Ordering::Relaxed)) < u64::from(pipeline_drop_frames());
+            may_drop_in_frame(p.asked.load(Ordering::Relaxed), frame, pipeline_drop_frames());
         match budgeted_wait(
             p.lasting(),
             p.base.is_some(),
@@ -1046,7 +1046,6 @@ fn budgeted_wait(
         return BudgetedWait::SkipQuadVariant;
     }
     match budget {
-        Some(_) if !lasting && is_quad_variant => BudgetedWait::SkipQuadVariant,
         Some(d) if !lasting && within_drop_frames => BudgetedWait::Wait(d),
         _ => BudgetedWait::DefaultPath,
     }
@@ -1083,7 +1082,9 @@ fn parse_wait_budget_env(raw: Option<&str>) -> Option<Duration> {
 /// Per-frame wait budget (`LARP_PIPELINE_WAIT_MS=<ms>`) for non-lasting
 /// graphics pipelines: 10 ms when unset (played sessions: frames of 100 ms
 /// and more per 10k frames 35 -> 14, no pop-in); `LARP_PIPELINE_WAIT_MS=0`
-/// keeps the old wait-for-all path.
+/// turns the budget off and leaves the default path: every pipeline waited
+/// for where the title's watchdog is fed ([`waits_for_all`]), a lasting
+/// one past the frame's budget, as before.
 fn pipeline_wait_budget() -> Option<Duration> {
     static BUDGET: OnceLock<Option<Duration>> = OnceLock::new();
     *BUDGET.get_or_init(|| {
@@ -1112,6 +1113,14 @@ fn parse_drop_frames(raw: Option<&str>) -> u8 {
 fn pipeline_drop_frames() -> u8 {
     static N: OnceLock<u8> = OnceLock::new();
     *N.get_or_init(|| parse_drop_frames(std::env::var("LARP_PIPELINE_DROP_FRAMES").ok().as_deref()))
+}
+
+/// Whether the ask of a not-yet-made non-lasting graphics pipeline, first
+/// asked at `asked`, may still be budget-dropped at `frame`: within the
+/// first `drop_frames` frames since that ask (the ask's own frame and the
+/// ones after it). A frame before the ask is within it too.
+fn may_drop_in_frame(asked: u64, frame: u64, drop_frames: u8) -> bool {
+    frame.saturating_sub(asked) < u64::from(drop_frames)
 }
 
 /// Whether a draw or dispatch whose pipeline is being made waits for it,
@@ -3720,7 +3729,7 @@ mod tests {
     fn wait_budget_is_10_ms_unless_told_otherwise() {
         // Unset: 10 ms, the default that keeps a frame from holding on a maker.
         assert_eq!(parse_wait_budget_env(None), Some(Duration::from_millis(10)));
-        // 0 turns the budget off (the old wait-for-all path).
+        // 0 turns the budget off (the default wait path).
         assert_eq!(parse_wait_budget_env(Some("0")), None);
         assert_eq!(parse_wait_budget_env(Some(" 0 ")), None);
         assert_eq!(parse_wait_budget_env(Some("25")), Some(Duration::from_millis(25)));
@@ -3737,6 +3746,21 @@ mod tests {
         assert_eq!(parse_drop_frames(Some(" 5 ")), 5);
         // Out of a u8's range: the default.
         assert_eq!(parse_drop_frames(Some("300")), 3);
+    }
+
+    #[test]
+    fn the_drop_window_counts_frames_since_the_first_ask() {
+        // Three frames of drop: the ask's own frame and the two after it.
+        assert!(may_drop_in_frame(100, 100, 3));
+        assert!(may_drop_in_frame(100, 101, 3));
+        assert!(may_drop_in_frame(100, 102, 3));
+        assert!(!may_drop_in_frame(100, 103, 3));
+        assert!(!may_drop_in_frame(100, 200, 3));
+        // A frame before the ask (a count that went back) is within it.
+        assert!(may_drop_in_frame(100, 99, 3));
+        // One frame of drop is the old behaviour: only the ask's own frame.
+        assert!(may_drop_in_frame(7, 7, 1));
+        assert!(!may_drop_in_frame(7, 8, 1));
     }
 
     #[test]
@@ -4067,7 +4091,7 @@ mod tests {
     }
 
     #[test]
-    fn quad_mask_variants_skip_wait_budget_while_normal_pipelines_keep_drop_frames_guard() {
+    fn quad_mask_variants_skip_wait_budget_unless_asked_to_wait() {
         let b = Some(Duration::from_millis(8));
         // With LARP_QUAD_VARIANT_WAIT=1, an unset budget keeps the default path.
         for lasting in [false, true] {
@@ -4083,9 +4107,14 @@ mod tests {
         // Lasting pipelines keep the default wait path.
         assert_eq!(budgeted_wait(true, false, false, b, true), BudgetedWait::DefaultPath);
         assert_eq!(budgeted_wait(true, true, false, b, true), BudgetedWait::DefaultPath);
-        // Non-lasting quad_mask variants skip spending wait budget (base fallback).
-        assert_eq!(budgeted_wait(false, true, false, b, true), BudgetedWait::SkipQuadVariant);
-        assert_eq!(budgeted_wait(false, true, true, b, true), BudgetedWait::SkipQuadVariant);
+        // The budget does not overrule LARP_QUAD_VARIANT_WAIT=1: a non-lasting
+        // quad mask variant spends the budget within the drop frames, then
+        // falls back to the default path.
+        assert_eq!(
+            budgeted_wait(false, true, true, b, true),
+            BudgetedWait::Wait(Duration::from_millis(8))
+        );
+        assert_eq!(budgeted_wait(false, true, false, b, true), BudgetedWait::DefaultPath);
         // Normal non-lasting pipelines spend budget while within the drop frames,
         // then fall back to DefaultPath.
         assert_eq!(
