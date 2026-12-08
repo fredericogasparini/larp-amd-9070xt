@@ -233,6 +233,15 @@ struct GetVersions {
     names: *mut *const u8,
 }
 
+/// `ffxOverrideVersion`: chained onto `ffxCreateContext` / `ffxQuery` to
+/// select a specific provider `versionId` returned by [`QUERY_GET_VERSIONS`].
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct OverrideVersion {
+    pub header: Header,
+    pub version_id: u64,
+}
+
 /// `ffxQueryGetProviderVersion`.
 #[repr(C)]
 pub struct ProviderVersion {
