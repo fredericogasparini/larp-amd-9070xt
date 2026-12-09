@@ -1,6 +1,6 @@
-# larp-9070xt: changes, settings and credits
+# larp-amd-9070xt: changes, settings and credits
 
-`larp-9070xt` is a personal fork of [LarpCity](https://github.com/larpcity/larp) tuned for an
+`larp-amd-9070xt` is a personal fork of [LarpCity](https://github.com/larpcity/larp) tuned for an
 **AMD Radeon RX 9070 XT** (RDNA 4, 16 GB). It is LarpCity's AMD release line plus a set of open
 pull requests and fixes that were tested together on that card. Everything here is GPL-3.0-or-later,
 like LarpCity, and every change keeps its original author in the git history.
@@ -146,7 +146,7 @@ Windows SDK's `dxc.exe` for the replacement shaders). The repository path gets l
 so build from a short drive letter:
 
 ```powershell
-subst L: C:\path\to\larp-9070xt
+subst L: C:\path\to\larp-amd-9070xt
 cd L:\
 $env:LARP_BUILD = 'v1.3.1-amd+rx9070xt-perf-fsrproxy-barriers-ahead-haptics-local'
 cargo build --release -p larp

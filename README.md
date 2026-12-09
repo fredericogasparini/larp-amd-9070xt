@@ -1,9 +1,9 @@
-# larp-9070xt
+# larp-amd-9070xt
 
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)
 [![Upstream: LarpCity](https://img.shields.io/badge/upstream-larpcity%2Flarp-informational)](https://github.com/larpcity/larp)
 
-**larp-9070xt** is a personal fork of [LarpCity](https://github.com/larpcity/larp) tuned and tested on an
+**larp-amd-9070xt** is a personal fork of [LarpCity](https://github.com/larpcity/larp) tuned and tested on an
 **AMD Radeon RX 9070 XT**. It is LarpCity's AMD release line (`release/amd-v1.3.1`) plus open pull
 requests and fixes that were tested together on that card: fewer stutters from GPU memory made ahead,
 targeted barriers, faster replacement shaders, AMD's proxy swap chain for FSR frame generation (FSR 3.1
@@ -27,7 +27,7 @@ affiliated with or endorsed by the game's developer or publisher, nor by the Lar
 - **DualSense:** USB audio haptics no longer muted by the HID reports, Xbox rumble fused into them or turned off ([#1909](https://github.com/larpcity/larp/pull/1909), `LARP_HAPTICS_RUMBLE_MIX=0` for PS5-only haptics), and HID rumble back when haptics is switched off in F10.
 
 **Full list with authors, the settings used on the RX 9070 XT, build and install steps, and how to go
-back: [docs/larp-9070xt.md](docs/larp-9070xt.md).**
+back: [docs/larp-amd-9070xt.md](docs/larp-amd-9070xt.md).**
 
 ### Credits
 
@@ -35,18 +35,18 @@ All of the changes above are other people's work, kept with their authors in the
 LarpCity and its contributors, mynzjerko, Altroo, Juliano Laranjeira, SteamEngineAmur, Bud-Open,
 LUIS LARIOS, Daniel Liu, Luislariosss, Ming, LeoooChen, scratchyone, iceboerg00, Androtim, and ByBogdy
 (whose notes pointed to #3569). Fork maintenance and testing: Fred, with Claude Code.
-See [docs/larp-9070xt.md#credits](docs/larp-9070xt.md#credits).
+See [docs/larp-amd-9070xt.md#credits](docs/larp-amd-9070xt.md#credits).
 
 ### Reporting problems
 
 A bug that also happens on upstream LarpCity goes to [larpcity/larp issues](https://github.com/larpcity/larp/issues).
 Issues here are for what only happens with this build: give the build label from the log, your card and
-driver, and attach `logs\play.log.err`. See [Contributing](docs/larp-9070xt.md#contributing).
+driver, and attach `logs\play.log.err`. See [Contributing](docs/larp-amd-9070xt.md#contributing).
 
 ### Licence
 
 GPL-3.0-or-later, as LarpCity ([LICENSE](LICENSE)). This is a modified version of LarpCity; the
-modifications are listed in [docs/larp-9070xt.md](docs/larp-9070xt.md) and in the git history.
+modifications are listed in [docs/larp-amd-9070xt.md](docs/larp-amd-9070xt.md) and in the git history.
 
 ---
 
