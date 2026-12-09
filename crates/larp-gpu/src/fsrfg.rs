@@ -550,14 +550,24 @@ pub(crate) fn proxy_ui_enabled() -> bool {
     })
 }
 
-/// Picks a DX12 swap-chain provider `(version_id, name)` from `offered`
-/// (`4.x` on RDNA 4, else newest — e.g. `3.1.7` on RDNA 2/3).
-fn pick_swap_chain_version(offered: &[(u64, String)]) -> Option<(u64, &str)> {
+/// Picks a DX12 swap-chain provider `(version_id, name)` from `offered`: the
+/// first whose name starts with `asked` (`LARP_FSR_FG_VERSION`, as `4.0`), else
+/// `3.1`, else the newest. 3.1 by default: on an RX 9070 XT (offered 4.0.0 and
+/// 3.1.7) the card was lost as the 4.x frame generation started under AMD's
+/// swap chain (ported from iceboerg00/larp-amd 7fdb03ca).
+fn pick_swap_chain_version<'a>(offered: &'a [(u64, String)], asked: Option<&str>) -> Option<(u64, &'a str)> {
+    let want = asked.map(str::trim).filter(|a| !a.is_empty() && !a.eq_ignore_ascii_case("default")).unwrap_or("3.1");
     offered
         .iter()
-        .find(|(_, n)| n.starts_with("4."))
+        .find(|(_, n)| n.starts_with(want))
         .or_else(|| offered.first())
         .map(|(id, name)| (*id, name.as_str()))
+}
+
+/// `LARP_FSR_FG_VERSION`, read once, for the swap chain's pick.
+fn asked_fg_version() -> Option<&'static str> {
+    static ASKED: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    ASKED.get_or_init(|| std::env::var("LARP_FSR_FG_VERSION").ok()).as_deref()
 }
 
 /// Builds the two FidelityFX version descriptors chained onto `SwapChainDesc`:
@@ -567,8 +577,11 @@ fn pick_swap_chain_version(offered: &[(u64, String)]) -> Option<(u64, &str)> {
 /// - [`ffx::OverrideVersion`] (`OVERRIDE_VERSION`): passes the exact `u64`
 ///   provider ID selected by [`pick_swap_chain_version`] so the loader creates
 ///   that provider (`4.x` on RDNA 4, `3.1.7` on earlier GPUs).
-fn swap_chain_version_descs(offered: &[(u64, String)]) -> Option<(CreateVersion, ffx::OverrideVersion, &str)> {
-    let (picked_id, picked_name) = pick_swap_chain_version(offered)?;
+fn swap_chain_version_descs<'a>(
+    offered: &'a [(u64, String)],
+    asked: Option<&str>,
+) -> Option<(CreateVersion, ffx::OverrideVersion, &'a str)> {
+    let (picked_id, picked_name) = pick_swap_chain_version(offered, asked)?;
     let header_version = CreateVersion { header: Header::new(SWAP_CHAIN_VERSION), version: SWAP_CHAIN_HEADERS_VERSION };
     let override_version = ffx::OverrideVersion { header: Header::new(ffx::OVERRIDE_VERSION), version_id: picked_id };
     Some((header_version, override_version, picked_name))
@@ -614,7 +627,7 @@ impl Proxy {
         }
         let api = ffx::api(ffx::Library::Amd)?;
         let offered = ffx::versions(ffx::Library::Amd, CREATE_SWAP_CHAIN);
-        let (mut version, mut override_version, picked_name) = match swap_chain_version_descs(&offered) {
+        let (mut version, mut override_version, picked_name) = match swap_chain_version_descs(&offered, asked_fg_version()) {
             Some(found) => found,
             None => {
                 tracing::info!("FSR proxy: FidelityFX runtime offers no DX12 swap-chain provider; using manual pacer");
@@ -788,22 +801,28 @@ mod tests {
     use crate::ffx;
 
     #[test]
-    fn pick_swap_chain_version_prefers_4_x_and_falls_back_to_newest() {
+    fn pick_swap_chain_version_takes_3_1_unless_asked_and_falls_back_to_newest() {
         let both = vec![(1, "4.0.1".to_owned()), (2, "4.0.0".to_owned()), (3, "3.1.7".to_owned())];
-        assert_eq!(pick_swap_chain_version(&both), Some((1, "4.0.1")));
+        // Nothing asked (or `default`): 3.1, the version that does not lose an RX 9070 XT.
+        assert_eq!(pick_swap_chain_version(&both, None), Some((3, "3.1.7")));
+        assert_eq!(pick_swap_chain_version(&both, Some("default")), Some((3, "3.1.7")));
+        // Asked for 4.x: the first 4.x offered.
+        assert_eq!(pick_swap_chain_version(&both, Some("4.0")), Some((1, "4.0.1")));
         let future = vec![(50, "4.1.0".to_owned()), (2, "4.0.0".to_owned())];
-        assert_eq!(pick_swap_chain_version(&future), Some((50, "4.1.0")));
+        assert_eq!(pick_swap_chain_version(&future, Some("4.")), Some((50, "4.1.0")));
+        // No 3.1 offered: the newest.
+        assert_eq!(pick_swap_chain_version(&future, None), Some((50, "4.1.0")));
         let rdna4_reordered = vec![(3, "3.1.7".to_owned()), (2, "4.0.0".to_owned())];
-        assert_eq!(pick_swap_chain_version(&rdna4_reordered), Some((2, "4.0.0")));
+        assert_eq!(pick_swap_chain_version(&rdna4_reordered, Some("4")), Some((2, "4.0.0")));
         let rdna3 = vec![(9, "3.1.7".to_owned()), (10, "3.1.6".to_owned())];
-        assert_eq!(pick_swap_chain_version(&rdna3), Some((9, "3.1.7")));
-        assert_eq!(pick_swap_chain_version(&[]), None);
+        assert_eq!(pick_swap_chain_version(&rdna3, None), Some((9, "3.1.7")));
+        assert_eq!(pick_swap_chain_version(&[], None), None);
     }
 
     #[test]
     fn swap_chain_version_descs_requests_3_1_7_provider_id_with_header_abi_intact() {
         let rdna2_or_3 = vec![(0x0003_0001_0007, "3.1.7".to_owned()), (0x0003_0001_0006, "3.1.6".to_owned())];
-        let (header_ver, override_ver, name) = swap_chain_version_descs(&rdna2_or_3).expect("3.1.7 selected");
+        let (header_ver, override_ver, name) = swap_chain_version_descs(&rdna2_or_3, None).expect("3.1.7 selected");
         assert_eq!(name, "3.1.7");
         // CreateVersion carries the compile-time header struct ABI (`4.0.0`), never the truncated provider ID.
         assert_eq!(header_ver.header.kind, SWAP_CHAIN_VERSION);
@@ -813,12 +832,16 @@ mod tests {
         assert_eq!(override_ver.version_id, 0x0003_0001_0007);
 
         let rdna4 = vec![(0x0003_0001_0007, "3.1.7".to_owned()), (0x0004_0000_0000, "4.0.0".to_owned())];
-        let (header_ver, override_ver, name) = swap_chain_version_descs(&rdna4).expect("4.0.0 selected");
+        let (header_ver, override_ver, name) = swap_chain_version_descs(&rdna4, Some("4.0")).expect("4.0.0 selected");
         assert_eq!(name, "4.0.0");
         assert_eq!(header_ver.version, SWAP_CHAIN_HEADERS_VERSION);
         assert_eq!(override_ver.version_id, 0x0004_0000_0000);
 
-        assert!(swap_chain_version_descs(&[]).is_none());
+        assert!(swap_chain_version_descs(&[], None).is_none());
+        // Nothing asked on RDNA 4: the swap chain takes 3.1.7, not 4.0.0.
+        let (_, override_ver, name) = swap_chain_version_descs(&rdna4, None).expect("3.1.7 selected");
+        assert_eq!(name, "3.1.7");
+        assert_eq!(override_ver.version_id, 0x0003_0001_0007);
     }
 
     #[test]
