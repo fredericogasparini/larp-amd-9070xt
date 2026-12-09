@@ -11,7 +11,11 @@
 //!
 //! A draw or dispatch whose pipeline is still not made (a first run has no
 //! list, and the title creates its second batch 23 s before its world)
-//! asks for it ahead of the queue and waits ([`ready`]).
+//! asks for it ahead of the queue and waits ([`ready`]). A not-lasting
+//! one's draw is dropped rather than waited for while its ask is within its
+//! drop window: the first `LARP_PIPELINE_DROP_FRAMES` frames or
+//! `LARP_PIPELINE_DROP_MS` of wall time since its first ask, whichever lasts
+//! longer.
 //!
 //! By default, a graphics pipeline made before any draw asked for it is released as
 //! soon as it is made ([`Pending::make`]): what its making leaves is its
@@ -52,8 +56,11 @@ pub(crate) struct Pending {
     made: OnceLock<Option<HostPipeline>>,
     /// What identifies it across runs (shader containers and state).
     key: String,
-    /// The frame a draw or dispatch first asked for it in ([`first_ask`]).
+    /// The frame a draw or dispatch first asked for it in ([`ready`]).
     asked: AtomicU64,
+    /// When a draw or dispatch first asked for it, for the wall-clock half of
+    /// the drop window ([`may_drop`]); set with `asked`.
+    asked_at: OnceLock<Instant>,
     /// It was made with nothing asking for it and released
     /// ([`Pending::make`]): the title's creation of it queues it no more
     /// ([`queue`]), the first draw or dispatch with it does.
@@ -97,6 +104,7 @@ impl Pending {
             made: OnceLock::new(),
             key,
             asked: AtomicU64::new(u64::MAX),
+            asked_at: OnceLock::new(),
             warmed: AtomicBool::new(false),
             world: AtomicBool::new(false),
             #[cfg(feature = "diagnostics")]
@@ -117,6 +125,7 @@ impl Pending {
             made: OnceLock::new(),
             key: quad_key(&base.key),
             asked: AtomicU64::new(u64::MAX),
+            asked_at: OnceLock::new(),
             warmed: AtomicBool::new(false),
             world: AtomicBool::new(false),
             #[cfg(feature = "diagnostics")]
@@ -654,6 +663,10 @@ pub(crate) fn ready(p: &Arc<Pending>) -> Option<&HostPipeline> {
     if p.asked.load(Ordering::Relaxed) == u64::MAX
         && p.asked.compare_exchange(u64::MAX, frame, Ordering::Relaxed, Ordering::Relaxed).is_ok()
     {
+        // The wall-clock half of the drop window starts now too. Stored after
+        // `asked`, so a reader that sees the ask before the time falls back to
+        // the frames alone for that instant ([`may_drop`]).
+        let _ = p.asked_at.set(Instant::now());
         if let Some(base) = &p.base {
             // The next start makes the variant with its pipeline ([`listed`]).
             super::created::note_quad(&base.key);
@@ -665,17 +678,27 @@ pub(crate) fn ready(p: &Arc<Pending>) -> Option<&HostPipeline> {
     }
     if p.made.get().is_none() {
         start(p, REQUESTED);
-        // Dropped for the first `pipeline_drop_frames` frames since it was
-        // first asked (frames, not asks: a mesh pipeline is asked 10-60
-        // times in a frame); after that the ask waits in full (below), so a
-        // one-time draw unknown to [`Pending::lasting`] is lost for a few
-        // frames, never forever.
-        let within_drop_frames =
-            may_drop_in_frame(p.asked.load(Ordering::Relaxed), frame, pipeline_drop_frames());
+        // Dropped while the ask is within the drop window: the first
+        // `pipeline_drop_frames` frames since it was first asked (frames, not
+        // asks: a mesh pipeline is asked 10-60 times in a frame), or the first
+        // `pipeline_drop_ms` of wall time since then, whichever lasts longer;
+        // after that the ask waits in full (below), so a one-time draw unknown
+        // to [`Pending::lasting`] is lost for a moment of play, never forever.
+        // At 46 fps three frames are 65 ms, well under a driver compile of
+        // 600-900 ms, so the wall clock is what keeps a new zone's pipelines
+        // from blocking on their first frame.
+        let within_drop_window = may_drop(
+            p.asked.load(Ordering::Relaxed),
+            p.asked_at.get().copied(),
+            frame,
+            Instant::now(),
+            pipeline_drop_frames(),
+            pipeline_drop_ms(),
+        );
         match budgeted_wait(
             p.lasting(),
             p.base.is_some(),
-            within_drop_frames,
+            within_drop_window,
             pipeline_wait_budget(),
             quad_variant_waits(),
         ) {
@@ -719,7 +742,7 @@ enum BudgetedWait {
 fn budgeted_wait(
     lasting: bool,
     is_quad_variant: bool,
-    within_drop_frames: bool,
+    within_drop_window: bool,
     budget: Option<Duration>,
     quad_variant_waits: bool,
 ) -> BudgetedWait {
@@ -730,7 +753,7 @@ fn budgeted_wait(
         return BudgetedWait::SkipQuadVariant;
     }
     match budget {
-        Some(d) if !lasting && within_drop_frames => BudgetedWait::Wait(d),
+        Some(d) if !lasting && within_drop_window => BudgetedWait::Wait(d),
         _ => BudgetedWait::DefaultPath,
     }
 }
@@ -797,6 +820,54 @@ fn parse_drop_frames(raw: Option<&str>) -> u8 {
 fn pipeline_drop_frames() -> u8 {
     static N: OnceLock<u8> = OnceLock::new();
     *N.get_or_init(|| parse_drop_frames(std::env::var("LARP_PIPELINE_DROP_FRAMES").ok().as_deref()))
+}
+
+/// The wall-clock half of the drop window, `LARP_PIPELINE_DROP_MS`: 150 ms
+/// when unset or unreadable; `0` turns it off and leaves the frames
+/// ([`parse_drop_frames`]) as the whole window.
+fn parse_drop_ms(raw: Option<&str>) -> Option<Duration> {
+    const DEFAULT_MS: u64 = 150;
+    let ms = match raw {
+        None => DEFAULT_MS,
+        Some(value) => value.trim().parse::<u64>().unwrap_or(DEFAULT_MS),
+    };
+    (ms > 0).then(|| Duration::from_millis(ms))
+}
+
+/// [`parse_drop_ms`] of the environment: at 46 fps the default three frames
+/// are 65 ms, while a driver compile of a graphics pipeline takes 600-900 ms
+/// and the ask that passes the frames blocks in full on it; 150 ms of wall
+/// time keeps a zone's new pipelines from stalling the frame they first
+/// appear in, without holding back pipelines that were asked long ago.
+fn pipeline_drop_ms() -> Option<Duration> {
+    static MS: OnceLock<Option<Duration>> = OnceLock::new();
+    *MS.get_or_init(|| parse_drop_ms(std::env::var("LARP_PIPELINE_DROP_MS").ok().as_deref()))
+}
+
+/// Whether the ask of a not-yet-made non-lasting graphics pipeline, first
+/// asked at `asked` (in `asked_at`), may still be budget-dropped at `frame`
+/// (`now`): within the first `drop_frames` frames since that ask, or within
+/// `drop_ms` of wall time since it, whichever lasts longer. The two cover
+/// different play: three frames are 65 ms at 46 fps and 200 ms at 15, so the
+/// frames alone gave a pipeline of a new zone 65 ms of drops on a fast PC and
+/// then a full block on its compile, while the wall clock gave a slow one
+/// longer than the fast one. Without a recorded time (`asked_at`, a reader
+/// that raced the first ask) the frames are the window as before.
+fn may_drop(
+    asked: u64,
+    asked_at: Option<Instant>,
+    frame: u64,
+    now: Instant,
+    drop_frames: u8,
+    drop_ms: Option<Duration>,
+) -> bool {
+    if may_drop_in_frame(asked, frame, drop_frames) {
+        return true;
+    }
+    match (drop_ms, asked_at) {
+        (Some(window), Some(at)) => now.saturating_duration_since(at) < window,
+        _ => false,
+    }
 }
 
 /// Whether the ask of a not-yet-made non-lasting graphics pipeline, first
@@ -3270,6 +3341,62 @@ mod tests {
         // One frame of drop is the old behaviour: only the ask's own frame.
         assert!(may_drop_in_frame(7, 7, 1));
         assert!(!may_drop_in_frame(7, 8, 1));
+    }
+
+    #[test]
+    fn drop_ms_defaults_to_150_and_zero_turns_it_off() {
+        assert_eq!(parse_drop_ms(None), Some(Duration::from_millis(150)));
+        assert_eq!(parse_drop_ms(Some("250")), Some(Duration::from_millis(250)));
+        assert_eq!(parse_drop_ms(Some(" 80 ")), Some(Duration::from_millis(80)));
+        // Off: the frames alone remain the window, as before.
+        assert_eq!(parse_drop_ms(Some("0")), None);
+        assert_eq!(parse_drop_ms(Some(" 0 ")), None);
+        // Unreadable, like LARP_PIPELINE_DROP_FRAMES: the default.
+        assert_eq!(parse_drop_ms(Some("junk")), Some(Duration::from_millis(150)));
+        assert_eq!(parse_drop_ms(Some("-5")), Some(Duration::from_millis(150)));
+    }
+
+    /// A frame's wall time at `fps` for `frames` frames after the ask.
+    fn after(at: Instant, fps: u64, frames: u64) -> Instant {
+        at + Duration::from_micros(frames.saturating_mul(1_000_000) / fps)
+    }
+
+    #[test]
+    fn the_drop_window_is_the_longer_of_the_frames_and_the_wall_clock() {
+        let at = Instant::now();
+        let ms150 = Some(Duration::from_millis(150));
+        let frame = |frames| 100 + frames;
+        // The ask's own frame and the two after it stay within the frames,
+        // whatever the wall clock (the frames are the longer there).
+        for frames in 0..3 {
+            assert!(may_drop(100, Some(at), frame(frames), after(at, 15, frames), 3, ms150), "{frames}");
+            assert!(may_drop(100, Some(at), frame(frames), after(at, 15, frames), 3, None), "{frames}");
+        }
+        // 46 fps: three frames are 65 ms, so the 150 ms of wall time is the
+        // longer window; the frame after the third still drops, the seventh
+        // (152 ms) does not.
+        assert!(may_drop(100, Some(at), frame(3), after(at, 46, 3), 3, ms150));
+        assert!(may_drop(100, Some(at), frame(6), after(at, 46, 6), 3, ms150));
+        assert!(!may_drop(100, Some(at), frame(7), after(at, 46, 7), 3, ms150));
+        // 15 fps: three frames are 200 ms, so the frames are the longer
+        // window; the third frame after the ask is past both.
+        assert!(may_drop(100, Some(at), frame(2), after(at, 15, 2), 3, ms150));
+        assert!(!may_drop(100, Some(at), frame(3), after(at, 15, 3), 3, ms150));
+        // Whichever is longer: a slower PC with a longer wall clock, and a
+        // fast one with the frames turned off (`LARP_PIPELINE_DROP_MS=0`).
+        let ms400 = Some(Duration::from_millis(400));
+        assert!(may_drop(100, Some(at), frame(3), after(at, 15, 3), 3, ms400));
+        assert!(!may_drop(100, Some(at), frame(3), after(at, 46, 3), 3, None));
+        assert!(!may_drop(100, Some(at), frame(3), after(at, 46, 3), 3, Some(Duration::ZERO)));
+        // The boundary is exclusive: 150 ms exactly is past the window.
+        assert!(may_drop(100, Some(at), frame(7), at + Duration::from_millis(149), 3, ms150));
+        assert!(!may_drop(100, Some(at), frame(7), at + Duration::from_millis(150), 3, ms150));
+        // No time recorded (a reader that raced the first ask): the frames
+        // alone, as before.
+        assert!(may_drop(100, None, frame(2), after(at, 46, 2), 3, ms150));
+        assert!(!may_drop(100, None, frame(3), after(at, 46, 3), 3, ms150));
+        // A frame count that went back is within the frames, as before.
+        assert!(may_drop(100, Some(at), 99, at, 3, ms150));
     }
 
     #[test]
