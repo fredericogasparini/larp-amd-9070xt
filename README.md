@@ -15,15 +15,17 @@ affiliated with or endorsed by the game's developer or publisher, nor by the Lar
 | | |
 |---|---|
 | Based on | [`larpcity/larp` `release/amd-v1.3.1`](https://github.com/larpcity/larp/tree/release/amd-v1.3.1) (`064df784`) |
-| Build label | `v1.3.1-amd+rx9070xt-perf-fsrproxy-barriers-ahead-haptics-local` |
+| Build label | `v1.3.1-amd+rx9070xt-perf-fsrproxy-barriers-ahead-haptics-mainsync-prio-local` |
+| Also | 21 fixes from LarpCity `main` merged after the v1.3.1 branch was cut |
 | Tested on | RX 9070 XT 16 GB, Ryzen 7 9700X, 32 GB RAM, Windows 11, game build 1.0.2.1 |
 
 ### What it adds on top of LarpCity
 
-- **Stutter:** upload memory and copy heaps made ahead on their own thread ([#3662](https://github.com/larpcity/larp/pull/3662)), pipeline wait budget and cold-pipeline drop window ([#4413](https://github.com/larpcity/larp/pull/4413)).
+- **Stutter:** upload memory and copy heaps made ahead on their own thread ([#3662](https://github.com/larpcity/larp/pull/3662)), pipeline wait budget and cold-pipeline drop window ([#4413](https://github.com/larpcity/larp/pull/4413)), the game's thread priorities capped at above normal ([MiniXS #501](https://github.com/Androtim/MiniXS/pull/501), `LARP_TITLE_PRIORITY_MAX`), and the game's fence spin replaced with `WaitOnAddress` ([#4477](https://github.com/larpcity/larp/pull/4477)).
 - **GPU time:** targeted per-resource barriers ([#3569](https://github.com/larpcity/larp/pull/3569)), ray-tracing counts buffer in VRAM ([#2335](https://github.com/larpcity/larp/pull/2335)), hand-written replacement shaders ([#2890](https://github.com/larpcity/larp/pull/2890), [#3511](https://github.com/larpcity/larp/pull/3511), [#1965](https://github.com/larpcity/larp/pull/1965)).
 - **Fixes:** device removed on an F10 upscaler switch with FSR frame generation ([#4011](https://github.com/larpcity/larp/pull/4011)), black phone photos on AMD ([#2259](https://github.com/larpcity/larp/pull/2259)), sparse tile ordering ([iceboerg00/larp-amd](https://github.com/iceboerg00/larp-amd)), NaN guards in 11 replacement shaders ([MiniXS](https://github.com/Androtim/MiniXS)), diagnostic notes ([#4428](https://github.com/larpcity/larp/pull/4428)).
 - **Frame generation:** AMD FidelityFX proxy swap chain for FSR 2x pacing ([#3624](https://github.com/larpcity/larp/pull/3624), `LARP_FSR_PROXY=1`), with the FSR version picked by `LARP_FSR_FG_VERSION` (`3.1` by default, `4.0` tested).
+- **From LarpCity `main`:** DirectStorage, XMA audio, system dialog, loader and pipeline warm-manifest fixes, f16 interpolation accuracy, and more ([full list](docs/larp-amd-9070xt.md#fixes-from-larpcity-main)).
 - **DualSense:** USB audio haptics no longer muted by the HID reports, Xbox rumble fused into them or turned off ([#1909](https://github.com/larpcity/larp/pull/1909), `LARP_HAPTICS_RUMBLE_MIX=0` for PS5-only haptics), and HID rumble back when haptics is switched off in F10.
 
 **Full list with authors, the settings used on the RX 9070 XT, build and install steps, and how to go
@@ -33,15 +35,15 @@ back: [docs/larp-amd-9070xt.md](docs/larp-amd-9070xt.md).**
 
 All of the changes above are other people's work, kept with their authors in the git history:
 LarpCity and its contributors, mynzjerko, Altroo, Juliano Laranjeira, SteamEngineAmur, Bud-Open,
-LUIS LARIOS, Daniel Liu, Luislariosss, Ming, LeoooChen, scratchyone, iceboerg00, Androtim, and ByBogdy
-(whose notes pointed to #3569). Fork maintenance and testing: Fred, with Claude Code.
+LUIS LARIOS, Daniel Liu, Luislariosss, Ming, LeoooChen, scratchyone, the authors of the 21 fixes from
+LarpCity `main`, iceboerg00, Androtim, and ByBogdy (whose notes pointed to #3569). Fork maintenance and testing: Fred, with Claude Code.
 See [docs/larp-amd-9070xt.md#credits](docs/larp-amd-9070xt.md#credits).
 
 ### Reporting problems
 
 A bug that also happens on upstream LarpCity goes to [larpcity/larp issues](https://github.com/larpcity/larp/issues).
 Issues here are for what only happens with this build: give the build label from the log, your card and
-driver, and attach `logs\play.log.err`. See [Contributing](docs/larp-amd-9070xt.md#contributing).
+driver, and attach `logs\play.log`. See [Contributing](docs/larp-amd-9070xt.md#contributing).
 
 ### Licence
 

@@ -23,7 +23,8 @@ like LarpCity, and every change keeps its original author in the git history.
 | | |
 |---|---|
 | Upstream | [`larpcity/larp`](https://github.com/larpcity/larp), branch [`release/amd-v1.3.1`](https://github.com/larpcity/larp/tree/release/amd-v1.3.1) at `064df784` (the `v1.3.1` AMD release candidate) |
-| Build label | `v1.3.1-amd+rx9070xt-perf-fsrproxy-barriers-ahead-haptics-local` (set with `LARP_BUILD` when building) |
+| Build label | `v1.3.1-amd+rx9070xt-perf-fsrproxy-barriers-ahead-haptics-mainsync-prio-local` (set with `LARP_BUILD` when building) |
+| Also from upstream `main` | 21 fixes merged there after the v1.3.1 branch was cut (see [Fixes from LarpCity main](#fixes-from-larpcity-main)) |
 | Game build | Retail 1.0.2.1 for the build-specific hooks (weather fix, vignette, first-person view). Everything else does not depend on the game build. |
 | Tested on | RX 9070 XT 16 GB, Ryzen 7 9700X, 32 GB RAM, Windows 11, 1080p output, FSR native AA + FSR frame generation 2x, DualSense over USB |
 
@@ -75,6 +76,42 @@ The #3571 commit and its revert are both kept in the history.
 |---|---|---|---|---|
 | AMD FidelityFX DX12 proxy swap chain for FSR frame generation | [#3624](https://github.com/larpcity/larp/pull/3624) | LeoooChen | FSR 2x frame generation presents through AMD's own proxy swap chain, which paces the generated frames (on with `LARP_FSR_PROXY=1`). | Fork fix: drops a duplicate `OverrideVersion` left on the AMD line |
 | FSR frame generation version choice | fork | Fred | AMD's swap chain takes FSR 3.1 by default; `LARP_FSR_FG_VERSION` (or `fsr_fg_version` in `options.ini`) asks for another offered version, such as `4.0`. | |
+
+### CPU scheduling
+
+| Change | Source | Author | What it does |
+|---|---|---|---|
+| Title thread priorities capped at above normal | [Androtim/MiniXS #501](https://github.com/Androtim/MiniXS/pull/501), also in [ByBogdy/victory-bogdy](https://github.com/ByBogdy/victory-bogdy) V1.6 | Androtim (idea), ported by Fred | The game's `SetThreadPriority` goes through the kernel module: a thread asked at highest gets above normal (`LARP_TITLE_PRIORITY_MAX`, default `1`), time critical passes as asked. Threads at highest crowd out the ones the game waits for, which shows as long frames; victory-bogdy measured 2% of frames over 50 ms against 13 to 28% without it, on a 6-core CPU. `LARP_TITLE_PRIORITY_MAX=off` passes every priority on as asked. |
+
+### Fixes from LarpCity main
+
+Merged on LarpCity's `main` after the v1.3.1 branch was cut, picked into this fork.
+
+| Change | Source | Author |
+|---|---|---|
+| Title fence spin replaced with `WaitOnAddress` (less CPU while the game waits for the GPU; `LARP_OPT_FENCE_WAIT=0` turns it off) | [#4477](https://github.com/larpcity/larp/pull/4477) | ExzoTikStyle |
+| `heap_buffers` published spans cached, unchanged slots skipped | [#4178](https://github.com/larpcity/larp/pull/4178) | ExzoTikStyle |
+| Stale heap span snapshot released on invalidation | [#4726](https://github.com/larpcity/larp/pull/4726) | Youness El Alami |
+| f16 interpolation destination and modifiers honoured (visual accuracy; rebuilds the shader cache once) | [#4584](https://github.com/larpcity/larp/pull/4584) | Dr.Jumbled |
+| VALU scalar destination codes of 128 and up refused instead of a panic (rebuilds the shader cache once) | [#4293](https://github.com/larpcity/larp/pull/4293) | Pavan Rikhi |
+| DirectStorage: realtime request priority kept | [#4014](https://github.com/larpcity/larp/pull/4014) | vanya890 |
+| DirectStorage: store queue drained and writes disabled on a failed open | [#3292](https://github.com/larpcity/larp/pull/3292) | Logan |
+| DirectStorage: common source errors explained | [#4668](https://github.com/larpcity/larp/pull/4668) | vanya890 |
+| System dialog: null `GWLP_USERDATA` and negative text length guarded (crash) | [#3307](https://github.com/larpcity/larp/pull/3307) | Logan |
+| XMA audio: a voice's overlap carried to its next context at full precision | [#4912](https://github.com/larpcity/larp/pull/4912) | s3lverd |
+| Audio: no output warnings during shutdown | [#4447](https://github.com/larpcity/larp/pull/4447) | Youness El Alami |
+| Loader: cached next-page answer forgotten after 4096 uses | [#4362](https://github.com/larpcity/larp/pull/4362) | s3lverd |
+| Pipelines: D3D12 modules identified by content in the warm manifest | [#3062](https://github.com/larpcity/larp/pull/3062) | RedactedMule |
+| Pipelines: warm manifest kept when a stall, stack-dump or watchdog switch is set | [#3772](https://github.com/larpcity/larp/pull/3772) | Pablo |
+| Haptics: `LARP_HAPTICS_GAIN_DB` clamped at start like the F10 row (-24 to +24 dB) | [#3658](https://github.com/larpcity/larp/pull/3658) | BeegSchmooze |
+| `zip-logs` takes `controls.ini` from the `settings.ini` folder too | [#3593](https://github.com/larpcity/larp/pull/3593) | BeegSchmooze |
+| `larp config` shows the game's save paths | [#4221](https://github.com/larpcity/larp/pull/4221) | vanya890 |
+| Startup timings reported from `play.log` | [#4897](https://github.com/larpcity/larp/pull/4897) | Kassadd |
+| Frame reports: late recording and submission, copy traffic and VRAM budget, cheaper interval sorting | [#1061](https://github.com/larpcity/larp/pull/1061), [#1078](https://github.com/larpcity/larp/pull/1078), [#3978](https://github.com/larpcity/larp/pull/3978) | biega-dev, vanya890 |
+
+Not taken from `main`: the shader optimiser passes #3758 and #3883 (they conflict with the AMD line's
+fixes for an `amdxc64` driver crash), and CI and documentation-only commits. #4420, #4434 and #4313
+are already in v1.3.1.
 
 ### DualSense haptics
 
@@ -134,6 +171,8 @@ on a 62 to 119 Hz HDMI FreeSync monitor) gives the smoothest result.
 | `LARP_UPLOAD_AHEAD` | `0`/`off` to disable | on | #3662 |
 | `LARP_UPLOAD_SINGLEFLIGHT` | `0`/`off` to disable | on | #3662 |
 | `LARP_COPIES_PLACED` | `0`/`off` to disable | on | #3662 |
+| `LARP_TITLE_PRIORITY_MAX` | `-2` to `2`, `off` | `1` (above normal) | fork (MiniXS #501) |
+| `LARP_OPT_FENCE_WAIT` | `0` to disable | on | #4477 |
 | `LARP_HAPTICS_RUMBLE_MIX` | `0` to `1` | `0.65` | #1909 |
 | `LARP_DS_RUMBLE_V1` | `1` | off (v2 rumble) | #1909 |
 
@@ -148,7 +187,7 @@ so build from a short drive letter:
 ```powershell
 subst L: C:\path\to\larp-amd-9070xt
 cd L:\
-$env:LARP_BUILD = 'v1.3.1-amd+rx9070xt-perf-fsrproxy-barriers-ahead-haptics-local'
+$env:LARP_BUILD = 'v1.3.1-amd+rx9070xt-perf-fsrproxy-barriers-ahead-haptics-mainsync-prio-local'
 cargo build --release -p larp
 cargo test --release -p larp-hle -p larp-game -p larp-gpu --lib
 cd C:\
@@ -165,12 +204,13 @@ The program is `target\release\larp.exe`. The build also compiles the replacemen
 2. Close the game, keep a copy of `bin\larp.exe`, and copy the fork's `larp.exe` over it.
 3. Copy the contents of `target\shader-replace\` over `bin\shader-replace\` (keep a copy of the old
    folder). The shaders are loaded from disk at start and checked; a bad file is refused, not used.
-4. Start the game and check the log (`logs\play.log.err`) for the `larp build v1.3.1-amd+rx9070xt...` line.
+4. Start the game and wait for the shader counter to reach 100% (the first start rebuilds the shader cache,
+   because of #4584 and #4293). The log (`logs\play.log`) shows the `larp build v1.3.1-amd+rx9070xt...` line.
 
 ## Going back
 
-Copy the `larp.exe` you kept over `bin\larp.exe`. Settings, saves and the shader cache are not
-changed by this fork's exe.
+Copy the `larp.exe` you kept over `bin\larp.exe`. Settings and saves are not changed by this fork's exe;
+the shader cache it rebuilt is rebuilt again once by the older exe.
 
 ## Known limits
 
@@ -190,10 +230,14 @@ This fork only collects and adapts other people's work. Thanks to:
   **Bud-Open** (#2890, #3511, #1965), **LUIS LARIOS** (#4413), **Daniel Liu** (#3662) and
   **Luislariosss** (#2578), **Ming** (#3569, and #3571 before it), **LeoooChen** (#3624),
   **scratchyone** (#1909).
+- From LarpCity `main`: **ExzoTikStyle** (#4477, #4178), **Youness El Alami** (#4726, #4447), **Dr.Jumbled**
+  (#4584), **Pavan Rikhi** (#4293), **vanya890** (#4014, #4668, #4221, #3978), **Logan** (#3292, #3307),
+  **s3lverd** (#4912, #4362), **RedactedMule** (#3062), **Pablo** (#3772), **BeegSchmooze** (#3658, #3593),
+  **Kassadd** (#4897), **biega-dev** (#1061, #1078).
 - **iceboerg00** ([iceboerg00/larp-amd](https://github.com/iceboerg00/larp-amd)) for the sparse tiles fix.
-- **Androtim** ([Androtim/MiniXS](https://github.com/Androtim/MiniXS)) for the shader guards.
+- **Androtim** ([Androtim/MiniXS](https://github.com/Androtim/MiniXS)) for the shader guards and the title thread priority cap (#501).
 - **ByBogdy** ([ByBogdy/victory-bogdy](https://github.com/ByBogdy/victory-bogdy)), whose release notes
-  pointed to #3569 and #3571.
+  pointed to #3569 and #3571 and whose V1.6 measured the thread priority cap.
 - Fork maintenance, conflict resolution and testing: **Fred**, with Claude Code.
 
 ## Contributing
@@ -202,6 +246,6 @@ This fork only collects and adapts other people's work. Thanks to:
   [larpcity/larp issues](https://github.com/larpcity/larp/issues) (with `larp zip-logs`), and fixes
   are best sent there as pull requests, so every LarpCity user gets them.
 - Issues in this fork are for what only happens with this build: say the build label from the log,
-  your card and driver, and attach `logs\play.log.err`.
+  your card and driver, and attach `logs\play.log`.
 - When a pull request carried here is merged upstream, the fork moves to the upstream commit and drops
   its own copy.
