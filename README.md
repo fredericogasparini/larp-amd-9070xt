@@ -1,3 +1,58 @@
+# larp-9070xt
+
+[![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)
+[![Upstream: LarpCity](https://img.shields.io/badge/upstream-larpcity%2Flarp-informational)](https://github.com/larpcity/larp)
+
+**larp-9070xt** is a personal fork of [LarpCity](https://github.com/larpcity/larp) tuned and tested on an
+**AMD Radeon RX 9070 XT**. It is LarpCity's AMD release line (`release/amd-v1.3.1`) plus open pull
+requests and fixes that were tested together on that card: fewer stutters from GPU memory made ahead,
+targeted barriers, faster replacement shaders, AMD's proxy swap chain for FSR frame generation (FSR 3.1
+or 4.0), and real PS5-style DualSense haptics over USB.
+
+**This fork contains no game files, code or assets.** You need your own copy of the game. It is not
+affiliated with or endorsed by the game's developer or publisher, nor by the LarpCity maintainers.
+
+| | |
+|---|---|
+| Based on | [`larpcity/larp` `release/amd-v1.3.1`](https://github.com/larpcity/larp/tree/release/amd-v1.3.1) (`064df784`) |
+| Build label | `v1.3.1-amd+rx9070xt-perf-fsrproxy-barriers-ahead-haptics-local` |
+| Tested on | RX 9070 XT 16 GB, Ryzen 7 9700X, 32 GB RAM, Windows 11, game build 1.0.2.1 |
+
+### What it adds on top of LarpCity
+
+- **Stutter:** upload memory and copy heaps made ahead on their own thread ([#3662](https://github.com/larpcity/larp/pull/3662)), pipeline wait budget and cold-pipeline drop window ([#4413](https://github.com/larpcity/larp/pull/4413)).
+- **GPU time:** targeted per-resource barriers ([#3569](https://github.com/larpcity/larp/pull/3569)), ray-tracing counts buffer in VRAM ([#2335](https://github.com/larpcity/larp/pull/2335)), hand-written replacement shaders ([#2890](https://github.com/larpcity/larp/pull/2890), [#3511](https://github.com/larpcity/larp/pull/3511), [#1965](https://github.com/larpcity/larp/pull/1965)).
+- **Fixes:** device removed on an F10 upscaler switch with FSR frame generation ([#4011](https://github.com/larpcity/larp/pull/4011)), black phone photos on AMD ([#2259](https://github.com/larpcity/larp/pull/2259)), sparse tile ordering ([iceboerg00/larp-amd](https://github.com/iceboerg00/larp-amd)), NaN guards in 11 replacement shaders ([MiniXS](https://github.com/Androtim/MiniXS)), diagnostic notes ([#4428](https://github.com/larpcity/larp/pull/4428)).
+- **Frame generation:** AMD FidelityFX proxy swap chain for FSR 2x pacing ([#3624](https://github.com/larpcity/larp/pull/3624), `LARP_FSR_PROXY=1`), with the FSR version picked by `LARP_FSR_FG_VERSION` (`3.1` by default, `4.0` tested).
+- **DualSense:** USB audio haptics no longer muted by the HID reports, Xbox rumble fused into them or turned off ([#1909](https://github.com/larpcity/larp/pull/1909), `LARP_HAPTICS_RUMBLE_MIX=0` for PS5-only haptics), and HID rumble back when haptics is switched off in F10.
+
+**Full list with authors, the settings used on the RX 9070 XT, build and install steps, and how to go
+back: [docs/larp-9070xt.md](docs/larp-9070xt.md).**
+
+### Credits
+
+All of the changes above are other people's work, kept with their authors in the git history:
+LarpCity and its contributors, mynzjerko, Altroo, Juliano Laranjeira, SteamEngineAmur, Bud-Open,
+LUIS LARIOS, Daniel Liu, Luislariosss, Ming, LeoooChen, scratchyone, iceboerg00, Androtim, and ByBogdy
+(whose notes pointed to #3569). Fork maintenance and testing: Fred, with Claude Code.
+See [docs/larp-9070xt.md#credits](docs/larp-9070xt.md#credits).
+
+### Reporting problems
+
+A bug that also happens on upstream LarpCity goes to [larpcity/larp issues](https://github.com/larpcity/larp/issues).
+Issues here are for what only happens with this build: give the build label from the log, your card and
+driver, and attach `logs\play.log.err`. See [Contributing](docs/larp-9070xt.md#contributing).
+
+### Licence
+
+GPL-3.0-or-later, as LarpCity ([LICENSE](LICENSE)). This is a modified version of LarpCity; the
+modifications are listed in [docs/larp-9070xt.md](docs/larp-9070xt.md) and in the git history.
+
+---
+
+*The rest of this file is LarpCity's README, kept as it is upstream. Its links to releases, Discussions
+and Fluxer are LarpCity's, not this fork's.*
+
 # LarpCity (`larp`)
 
 [![CI](https://github.com/larpcity/larp/actions/workflows/ci.yml/badge.svg)](https://github.com/larpcity/larp/actions/workflows/ci.yml)
