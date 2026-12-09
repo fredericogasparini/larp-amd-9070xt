@@ -1284,7 +1284,6 @@ fn sweep() {
     let finished = finished();
     crate::shadow::trim_uploads(finished, now);
     crate::heapfeed::trim_uploads(finished, now);
-    crate::heaps::trim_idle();
 }
 
 /// The number of the last submission finished (waited for, or landed).
