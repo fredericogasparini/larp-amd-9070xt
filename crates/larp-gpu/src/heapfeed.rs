@@ -1825,8 +1825,25 @@ fn lie_line(frames: f64) {
 /// unset, leaves it off.
 fn direct_switch(value: Option<&str>) -> bool {
     value.map(str::trim).is_some_and(|v| {
-        ["1", "on", "true", "yes"].iter().any(|on| v.eq_ignore_ascii_case(on))
+        ["1", "on", "true", "yes"].iter().any(|on| v.eq_ignore_ascii_case(on)) || inline_switch(Some(v))
     })
+}
+
+/// `LARP_FEED_DIRECT=inline` (or `clancy`): the direct feed without the
+/// feeder thread. Each announcement's bytes are written into the mapped card
+/// buffer at once, on the announcing thread, under the feed's lock and with
+/// a store fence ([`written_checked`]), as ka1qux/clancy-larp's
+/// `CLANCY_FED_MAPPED` does (25f2139, GPL-3.0-or-later). Kept beside the
+/// feeder to compare the two on one build.
+fn inline_switch(value: Option<&str>) -> bool {
+    value.map(str::trim).is_some_and(|v| ["inline", "clancy"].iter().any(|m| v.eq_ignore_ascii_case(m)))
+}
+
+/// Whether the direct feed writes on the announcing threads
+/// ([`inline_switch`]), read once.
+fn inline_asked() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| inline_switch(std::env::var("LARP_FEED_DIRECT").ok().as_deref()))
 }
 
 /// Whether the direct feed is asked for (`LARP_FEED_DIRECT`, off by
@@ -1977,11 +1994,24 @@ fn fill_direct(shadow: &Arc<Shadow>, start: usize, end: usize, mapped: Mapped) -
     let megabytes = mapped.len >> 20;
     // The feeder, before the direct feed is published, so every announcement
     // it takes marks; not with the check, whose model the writes keep.
-    if !modelled {
+    // Inline (`LARP_FEED_DIRECT=inline`): no feeder, so every announcement
+    // is written on its own thread ([`written_checked`]).
+    let inline = inline_asked();
+    if !modelled && !inline {
         feeder::start(start, end, mapped.at);
     }
     DIRECT.store(mapped.keep(), Ordering::Release);
     drop(feed);
+    if inline {
+        tracing::info!(
+            "the title's graphics heap {start:#x}+{:#x}: one buffer in a GPU upload heap, {} MB, written straight from title \
+             memory on the announcing threads under the feed's lock (LARP_FEED_DIRECT=inline, as clancy-larp's \
+             CLANCY_FED_MAPPED); nothing queued, nothing copied at submissions",
+            end - start,
+            megabytes
+        );
+        return true;
+    }
     tracing::info!(
         "the title's graphics heap {start:#x}+{:#x}: one buffer in a GPU upload heap, {} MB, written straight from title \
          memory by a feeder thread at the title's announcements (LARP_FEED_DIRECT); nothing queued, nothing copied at \
@@ -2486,6 +2516,19 @@ mod tests {
         for on in ["1", "on", "ON", "true", "Yes", " 1 ", "\t1\r\n"] {
             assert!(direct_switch(Some(on)), "{on:?} should turn it on");
         }
+    }
+
+    #[test]
+    fn inline_mode_turns_the_direct_feed_on_without_the_feeder() {
+        for inline in ["inline", "INLINE", " clancy ", "Clancy"] {
+            assert!(direct_switch(Some(inline)), "{inline:?} should turn the direct feed on");
+            assert!(inline_switch(Some(inline)), "{inline:?} should be the inline mode");
+        }
+        for feeder in ["1", "on", "true", "yes"] {
+            assert!(!inline_switch(Some(feeder)), "{feeder:?} keeps the feeder");
+        }
+        assert!(!inline_switch(None));
+        assert!(!inline_switch(Some("0")));
     }
 
     #[test]
