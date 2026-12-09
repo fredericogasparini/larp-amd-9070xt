@@ -63,14 +63,6 @@ pub const STATE_COMPUTE_READ: u32 = 1 << 2;
 pub const STATE_PIXEL_READ: u32 = 1 << 3;
 pub const STATE_PIXEL_COMPUTE_READ: u32 = (1 << 3) | (1 << 2);
 
-/// `ffxOverrideVersion`: forces a specific FidelityFX provider version ID
-/// (e.g. forcing FSR 3.1.x on RDNA 4 via `LARP_FSR_VERSION=3`).
-#[repr(C)]
-pub struct OverrideVersion {
-    pub header: Header,
-    pub version_id: u64,
-}
-
 /// `FfxApiResourceDescription`.
 #[repr(C)]
 #[derive(Debug, Clone, Copy)]
@@ -234,7 +226,8 @@ struct GetVersions {
 }
 
 /// `ffxOverrideVersion`: chained onto `ffxCreateContext` / `ffxQuery` to
-/// select a specific provider `versionId` returned by [`QUERY_GET_VERSIONS`].
+/// select a specific provider `versionId` returned by [`QUERY_GET_VERSIONS`]
+/// (e.g. forcing FSR 3.1.x on RDNA 4 via `LARP_FSR_VERSION=3`).
 #[repr(C)]
 #[derive(Debug, Clone, Copy)]
 pub struct OverrideVersion {
