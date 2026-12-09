@@ -153,7 +153,11 @@ fn rumble_mix_from_env() -> f32 {
 /// DualSense hardware does not mute USB channels 3 and 4.
 #[cfg(any(windows, test))]
 pub(super) fn is_streaming() -> bool {
+    // Off in F10 (`LIVE_DISABLED`) or not playing (`ACTIVE`): the actuators are the
+    // HID rumble's again, so the pad still rumbles with haptics switched off live.
     STREAMING.load(Ordering::Acquire)
+        && ACTIVE.load(Ordering::Acquire)
+        && !LIVE_DISABLED.load(Ordering::Acquire)
 }
 
 /// Records the title's latest `SetRumbleState(low, high)` main-motor levels for
