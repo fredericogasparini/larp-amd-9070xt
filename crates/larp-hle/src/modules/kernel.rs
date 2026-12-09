@@ -327,6 +327,56 @@ pub extern "system" fn TerminateProcess(process: *mut c_void, code: u32) -> i32 
     host::terminate_process(process, code)
 }
 
+/// `THREAD_PRIORITY_TIME_CRITICAL`: passed on as asked, whatever the cap.
+const TIME_CRITICAL: i32 = 15;
+
+/// The highest priority a title thread is given (`LARP_TITLE_PRIORITY_MAX`,
+/// -2 to 2; `off` passes every priority on as asked). By default above
+/// normal (1): threads the title raises to highest crowd out, on a desktop's
+/// cores, the ones it waits for (a priority inversion that shows as long
+/// frames). From Androtim/MiniXS #501 (`LARP_TITLE_PRIORITY_MAX`), as also
+/// carried by ByBogdy/victory-bogdy V1.6 (`BOGDY_TITLE_PRIO_CLAMP`);
+/// GPL-3.0-or-later.
+fn title_priority_max() -> Option<i32> {
+    static MAX: std::sync::OnceLock<Option<i32>> = std::sync::OnceLock::new();
+    *MAX.get_or_init(|| {
+        let max = title_priority_max_from(std::env::var("LARP_TITLE_PRIORITY_MAX").ok().as_deref());
+        match max {
+            Some(max) => tracing::info!(max, "title threads: priority held at this at most, time critical kept (LARP_TITLE_PRIORITY_MAX)"),
+            None => tracing::info!("title threads: priorities passed on as asked (LARP_TITLE_PRIORITY_MAX=off)"),
+        }
+        max
+    })
+}
+
+fn title_priority_max_from(asked: Option<&str>) -> Option<i32> {
+    match asked.map(|v| v.trim().to_ascii_lowercase()) {
+        None => Some(1),
+        Some(v) if matches!(v.as_str(), "off" | "false" | "no" | "none") => None,
+        Some(v) => match v.parse::<i32>() {
+            Ok(n) => Some(n.clamp(-2, 2)),
+            Err(_) => {
+                tracing::warn!(value = v, "LARP_TITLE_PRIORITY_MAX: not -2 to 2 or off; above normal (1) used");
+                Some(1)
+            }
+        },
+    }
+}
+
+/// `priority` held at `max`, time critical kept.
+fn capped_priority(priority: i32, max: Option<i32>) -> i32 {
+    match max {
+        Some(max) if priority != TIME_CRITICAL => priority.min(max),
+        _ => priority,
+    }
+}
+
+/// The title's thread priorities, capped ([`title_priority_max`]).
+pub extern "system" fn SetThreadPriority(thread: *mut c_void, priority: i32) -> i32 {
+    let given = capped_priority(priority, title_priority_max());
+    host!("kernel32.dll", "SetThreadPriority": extern "system" fn(*mut c_void, i32) -> i32)(thread, given)
+}
+
 /// The pseudo handle of one of our modules: its address, never a real image.
 fn handle(m: &HleModule) -> *mut c_void {
     m as *const HleModule as *mut c_void
@@ -487,6 +537,7 @@ pub(crate) fn module() -> HleModule {
             hle_export!(_invalid_parameter_noinfo_noreturn),
             hle_export!(TerminateProcess),
             hle_export!(SetUnhandledExceptionFilter),
+            hle_export!(SetThreadPriority),
             hle_export!(__p___argc),
             hle_export!(__p___argv),
             hle_export!(_register_thread_local_exe_atexit_callback),
@@ -631,5 +682,34 @@ mod host {
             .map(|&f| larp_loader::locate(f as usize))
             .collect();
         names.join(" < ")
+    }
+}
+
+#[cfg(test)]
+mod title_priority_tests {
+    use super::{capped_priority, title_priority_max_from};
+
+    #[test]
+    fn the_cap_is_above_normal_unless_asked_otherwise() {
+        assert_eq!(title_priority_max_from(None), Some(1));
+        assert_eq!(title_priority_max_from(Some("0")), Some(0));
+        assert_eq!(title_priority_max_from(Some(" 2 ")), Some(2));
+        assert_eq!(title_priority_max_from(Some("9")), Some(2));
+        assert_eq!(title_priority_max_from(Some("-7")), Some(-2));
+        assert_eq!(title_priority_max_from(Some("off")), None);
+        assert_eq!(title_priority_max_from(Some("OFF")), None);
+        assert_eq!(title_priority_max_from(Some("high")), Some(1));
+    }
+
+    #[test]
+    fn highest_is_capped_and_time_critical_and_lower_pass() {
+        let cap = Some(1);
+        assert_eq!(capped_priority(2, cap), 1);
+        assert_eq!(capped_priority(15, cap), 15);
+        assert_eq!(capped_priority(1, cap), 1);
+        assert_eq!(capped_priority(0, cap), 0);
+        assert_eq!(capped_priority(-2, cap), -2);
+        assert_eq!(capped_priority(-15, cap), -15);
+        assert_eq!(capped_priority(2, None), 2);
     }
 }
