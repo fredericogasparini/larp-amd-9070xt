@@ -263,7 +263,7 @@ pub fn use_console_timers() {
 }
 
 #[cfg(test)]
-mod tests {
+mod tests_more {
     use super::*;
 
     #[test]
