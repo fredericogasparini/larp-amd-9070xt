@@ -3027,12 +3027,6 @@ fn amd_glass_left_out(shaders: &[Arc<Shader>]) -> bool {
     amd_host() && shaders.iter().any(|s| s.hash.eq_ignore_ascii_case(AMD_GLASS_PREPASS))
 }
 
-/// The host's GPU is AMD's ([`crate::host::Host::is_amd`]).
-fn amd_host() -> bool {
-    static AMD: OnceLock<bool> = OnceLock::new();
-    *AMD.get_or_init(|| crate::host::host().is_some_and(|h| h.is_amd()))
-}
-
 fn left_out(shaders: &[Arc<Shader>]) -> Option<&'static str> {
     if !leave_out().is_empty() && shaders.iter().any(|s| leave_out().contains(&s.hash)) {
         return Some("named in LARP_LEAVE_OUT");
