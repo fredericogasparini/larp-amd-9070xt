@@ -300,7 +300,7 @@ mod tests {
 }
 
 #[cfg(test)]
-mod tests {
+mod tests_more {
     use super::*;
 
     #[test]
