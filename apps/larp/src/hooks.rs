@@ -2115,10 +2115,59 @@ extern "system" fn global_table_bound_compute(context: u64, block: u64) -> u64 {
     global_table_bound::<1>(context, block)
 }
 
+/// Places a group of detours of the title's functions (`names` with their
+/// table entries, hooks and originals) all or none
+/// (`larp_loader::detour_all`); whether all are. For a group whose
+/// detours do nothing until the caller turns them on (the ray tracing
+/// pair, which runs the functions as they were until the builder's imports
+/// are hooked): one that could be placed only in part, and not taken out
+/// again, is said as an error and the group counts as not placed; the
+/// detours left in the title's code pass through.
+fn place_all(base: usize, what: &str, group: &[(&str, &larp_game::hooks::Function, usize, &AtomicUsize)]) -> bool {
+    let detours: Vec<larp_loader::Detour<'_>> = group
+        .iter()
+        .map(|&(_, f, hook, original)| larp_loader::Detour {
+            target: base + f.rva,
+            displaced: f.entry,
+            rip_relative: f.rip_relative,
+            hook,
+            original,
+        })
+        .collect();
+    // SAFETY: each entry is for this exact image (its hash), mapped at
+    // `base`, and no title code runs yet.
+    match unsafe { larp_loader::detour_all(&detours) } {
+        larp_loader::Placed::All => {
+            for (name, f, ..) in group {
+                tracing::debug!("hook: {name} at title+{:#x} ({what})", f.rva);
+            }
+            true
+        }
+        larp_loader::Placed::None { index, error } => {
+            let (name, f, ..) = group[index];
+            tracing::warn!("hook: {name} at title+{:#x} not placed: {error}; none of the group is ({what})", f.rva);
+            false
+        }
+        larp_loader::Placed::Broken { index, error, broken } => {
+            let ((name, f, ..), (undone, g, ..)) = (group[index], group[broken]);
+            tracing::error!(
+                "hook: {name} at title+{:#x} not placed ({error}), and {undone} at title+{:#x}, placed before it, \
+                 could not be taken out: it stays in the title's code and runs the function as it was; the group \
+                 counts as not placed ({what})",
+                f.rva,
+                g.rva
+            );
+            false
+        }
+    }
+}
+
 /// Detours the two functions that bind a global block's shared table in
 /// the image at `base`, if it is a build we have them for, so that one
 /// thread rewrites a block's table in a frame and no other thread records
-/// from it meanwhile. Call before the title runs.
+/// from it meanwhile. Each is placed by itself: one detoured still keeps
+/// the first binds of its kind apart, which is better than neither.
+/// Call before the title runs.
 pub fn global_tables(blake3_hex: &str, base: usize) {
     const WITHOUT: &str = "threads that record may rewrite a shared table of views while another reads it";
     let Some(tables) = larp_game::hooks::hooks(blake3_hex).and_then(|h| h.global_tables) else {
@@ -2823,31 +2872,16 @@ pub fn bvh_memory(blake3_hex: &str, base: usize) -> bool {
         tracing::warn!("hook: none for this build (xmem_alloc_wc_256_or_break, xmem_free_bvh, g_mem_bvh_arena_q)");
         return false;
     };
-    // SAFETY: the image is mapped at `base`; each entry's bytes are read.
-    let differs = [("xmem_alloc_wc_256_or_break", alloc), ("xmem_free_bvh", free)]
-        .into_iter()
-        .find(|(_, f)| unsafe { std::slice::from_raw_parts((base + f.rva) as *const u8, f.entry.len()) } != f.entry);
-    if let Some((name, f)) = differs {
-        tracing::warn!("hook: {name} at title+{:#x} is not the code the table names", f.rva);
+    // Both entries are compared before either is written, and one refused
+    // takes the other out again (`place_all`); the arena is given only then.
+    let group = [
+        ("xmem_alloc_wc_256_or_break", &alloc, bvh_alloc as *const () as usize, &BVH_ALLOC),
+        ("xmem_free_bvh", &free, bvh_freed as *const () as usize, &BVH_FREE),
+    ];
+    if !place_all(base, "host ray tracing", &group) {
         return false;
     }
     larp_hle::bvh::arena_at(base + arena, hooks.and_then(|h| h.bvh_alloc_fail).map(|rva| base + rva));
-    let placed = [
-        ("xmem_alloc_wc_256_or_break", alloc, bvh_alloc as *const () as usize, &BVH_ALLOC),
-        ("xmem_free_bvh", free, bvh_freed as *const () as usize, &BVH_FREE),
-    ];
-    for (name, f, hook, original) in placed {
-        // SAFETY: the table is for this exact image (its hash), mapped at `base`, its entry
-        // compared above, and no title code runs yet. A detour placed before the other fails
-        // runs the function as it was until the imports are hooked, which they then are not.
-        match unsafe { larp_loader::detour(base + f.rva, f.entry, f.rip_relative, hook, original) } {
-            Ok(()) => tracing::debug!("hook: {name} at title+{:#x} (host ray tracing)", f.rva),
-            Err(e) => {
-                tracing::warn!("hook: {name} at title+{:#x} not placed: {e}", f.rva);
-                return false;
-            }
-        }
-    }
     true
 }
 
