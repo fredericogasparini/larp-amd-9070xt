@@ -443,7 +443,7 @@ fn decide_affinity_mask(
             Placed::Host(host) => AffinityAction::Translate(host),
             Placed::Dropped => AffinityAction::DropMask { title_mode: true },
         },
-        Mode::Fast | Mode::Free => match bound {
+        Mode::Fast | Mode::Free | Mode::Ccd => match bound {
             Some(bound) => AffinityAction::KeepBound(bound),
             None => AffinityAction::DropMask { title_mode: false },
         },
