@@ -347,7 +347,7 @@ mod tests_more {
 }
 
 #[cfg(test)]
-mod tests {
+mod tests_rate {
     use super::target_fps_from;
 
     #[test]

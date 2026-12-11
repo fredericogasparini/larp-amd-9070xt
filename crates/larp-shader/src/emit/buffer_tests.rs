@@ -2023,6 +2023,8 @@ mod gpu {
 
     /// The adapter a backend runs on, for the test's report.
     fn adapter_of(warp: bool) -> String {
+        use windows::Win32::Graphics::Direct3D::D3D_FEATURE_LEVEL_12_0;
+        use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory2, DXGI_CREATE_FACTORY_FLAGS, IDXGIAdapter1, IDXGIFactory4};
         if warp {
             return "WARP".to_owned();
         }

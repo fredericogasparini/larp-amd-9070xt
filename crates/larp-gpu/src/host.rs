@@ -20758,6 +20758,7 @@ mod safe_stamp_tests {
                     ordered: [const { AtomicU64::new(0) }; 2],
                     sends_made: std::sync::atomic::AtomicBool::new(false),
                     sends_at: AtomicU64::new(0),
+                    copy_enhanced_barrier: true,
                     run_own_fence: AtomicU64::new(0),
                     copy_queue: into_com::<Arc<Mutex<QueueState>>, _>(QUEUE_VTBL.0.as_ptr(), Arc::default()),
                     copy_fence: new_mock_fence(None),
