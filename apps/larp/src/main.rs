@@ -18,6 +18,7 @@ mod mips;
 mod mods;
 #[cfg(windows)]
 mod nvprofile;
+mod own_log;
 mod pieces;
 mod recommend;
 mod run;
@@ -279,6 +280,9 @@ fn main() -> Result<()> {
             card_budget,
             title_args,
         } => {
+            // Started by itself (as Steam starts it), with no launcher to keep the log:
+            // keep it in the package's logs\play.log, as the launchers do.
+            own_log::keep();
             // The log's first lines: which larp this is and what it runs on.
             header::print(&run_options(unimplemented, strict, execute, console, stream_budget, card_budget, title_args.len()));
             // Save the real executable path, then apply the mod alias before
