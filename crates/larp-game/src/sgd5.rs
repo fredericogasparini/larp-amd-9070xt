@@ -112,12 +112,97 @@ fn record(file: &[u8], at: usize) -> Option<Record<'_>> {
 
 /// The printable name that ends at `nul` and follows its length byte.
 fn name_before(file: &[u8], nul: usize) -> Option<&str> {
+    // First the strict walk: only printable ASCII is name content, so the run
+    // stops at the first other byte. That is right for every ASCII name and
+    // never reaches back into the previous record's data.
+    // Only when it finds no length byte, try a name holding a multi-byte UTF-8
+    // character: there a byte >= 0x80 is name content, not a separator.
+    name_in_run(file, nul, |b| !b.is_ascii_graphic())
+        .or_else(|| name_in_run(file, nul, |b| !b.is_ascii_graphic() && b < 0x80))
+}
+
+/// Walk back from `nul` over bytes for which `is_separator` is false, then
+/// look for the length byte (the distance to `nul`) in that run.
+fn name_in_run(file: &[u8], nul: usize, is_separator: impl Fn(u8) -> bool) -> Option<&str> {
     let run = file[..nul]
         .iter()
-        .rposition(|b| !b.is_ascii_graphic())
+        .rposition(|&b| is_separator(b))
         .map_or(0, |p| p + 1);
     // From 32 characters on, the length byte is printable too.
     (run.saturating_sub(1)..nul)
         .find(|&l| usize::from(file[l]) == nul - l)
         .and_then(|l| std::str::from_utf8(&file[l + 1..nul]).ok())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{MARKER, records};
+
+    /// A record whose name is `name`, laid out as the header documents:
+    /// `u8 name length (with NUL), name, NUL, u8 kind, u32 n, marker, u32 n,
+    /// u32 unpacked size`.
+    fn file_with(name: &[u8]) -> Vec<u8> {
+        let n: u32 = 12;
+        let mut file = Vec::new();
+        file.push((name.len() + 1) as u8);
+        file.extend_from_slice(name);
+        file.push(0); // the NUL the length byte counts
+        file.push(0x32); // kind
+        file.extend_from_slice(&n.to_le_bytes());
+        file.extend_from_slice(&MARKER);
+        file.extend_from_slice(&n.to_le_bytes());
+        file.extend_from_slice(&n.to_le_bytes()); // unpacked size
+        file
+    }
+
+    #[test]
+    fn a_plain_name_is_read() {
+        let file = file_with(b"PS_A_1");
+        assert_eq!(records(&file).next().unwrap().name, Some("PS_A_1"));
+    }
+
+    #[test]
+    fn a_name_holding_a_non_ascii_byte_is_read() {
+        // The name holds a multi-byte UTF-8 character, so a byte >= 0x80 sits
+        // inside the name region, ahead of the length byte's own run.
+        let name = "PS_Ünïcode_1".as_bytes();
+        let file = file_with(name);
+        assert_eq!(records(&file).next().unwrap().name, Some("PS_Ünïcode_1"));
+    }
+
+    #[test]
+    fn a_long_ascii_name_is_not_misread_after_high_bytes() {
+        // From 32 characters on the length byte is printable, so the backward
+        // walk continues past it into the previous record's data. Bytes >= 0x80
+        // there must not make a later byte (0x2C = 44 here, 44 bytes before the
+        // NUL) pass for the length byte.
+        let name = b"PS_0123456789012345678901234567890123456"; // 40 chars, length byte 41
+        let mut file = vec![0x00, 0xF0, 44, 0x90, 0x91];
+        file.extend_from_slice(&file_with(name));
+        assert_eq!(
+            records(&file).next().unwrap().name,
+            Some("PS_0123456789012345678901234567890123456")
+        );
+    }
+
+    #[test]
+    fn names_with_a_length_byte_of_0x80_or_more_are_read() {
+        // 127..=254 characters make the length byte itself >= 0x80.
+        for len in [127usize, 128, 129, 200, 254] {
+            let name = "A".repeat(len);
+            let file = file_with(name.as_bytes());
+            assert_eq!(
+                records(&file).next().unwrap().name,
+                Some(name.as_str()),
+                "{len}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_long_non_ascii_name_is_read() {
+        let name = "Ü".repeat(32); // 64 bytes, every other byte >= 0x80
+        let file = file_with(name.as_bytes());
+        assert_eq!(records(&file).next().unwrap().name, Some(name.as_str()));
+    }
 }
