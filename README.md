@@ -3,30 +3,30 @@
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)
 [![Upstream: LarpCity](https://img.shields.io/badge/upstream-larpcity%2Flarp-informational)](https://github.com/larpcity/larp)
 
-**larp-amd-9070xt** is a personal fork of [LarpCity](https://github.com/larpcity/larp) tuned and tested on an
-**AMD Radeon RX 9070 XT**. It is LarpCity's AMD release line (`release/amd-v1.3.1`) plus open pull
-requests and fixes that were tested together on that card: fewer stutters from GPU memory made ahead,
-targeted barriers, faster replacement shaders, AMD's proxy swap chain for FSR frame generation (FSR 3.1
-or 4.0), and real PS5-style DualSense haptics over USB.
+**larp-amd-9070xt** is a personal fork of [LarpCity](https://git.larpcity.xyz/larpcity/larp) tuned and tested on an
+**AMD Radeon RX 9070 XT**. It is LarpCity's AMD release candidate `v1.3.1-amd-rc.4` plus 100 open
+LarpCity pull requests that apply on the AMD line, this fork's own changes, and a few fixes from other
+projects, all tested together on that card: fewer stutters, targeted barriers, faster replacement
+shaders, AMD's proxy swap chain for smooth FSR frame generation, the FSR 3.1 frame generation car-smear
+fix, and real PS5-style DualSense haptics over USB.
 
 **This fork contains no game files, code or assets.** You need your own copy of the game. It is not
 affiliated with or endorsed by the game's developer or publisher, nor by the LarpCity maintainers.
 
 | | |
 |---|---|
-| Based on | [`larpcity/larp` `release/amd-v1.3.1`](https://github.com/larpcity/larp/tree/release/amd-v1.3.1) (`064df784`) |
-| Build label | `v1.3.1-amd+rx9070xt-perf-fsrproxy-barriers-ahead-haptics-mainsync-prio-local` |
-| Also | 21 fixes from LarpCity `main` merged after the v1.3.1 branch was cut |
+| Based on | LarpCity tag [`v1.3.1-amd-rc.4`](https://git.larpcity.xyz/larpcity/larp/src/tag/v1.3.1-amd-rc.4) (`2554c234`); LarpCity moved from GitHub to [git.larpcity.xyz](https://git.larpcity.xyz/larpcity/larp) |
+| Build label | `v1.3.1-amd-rc.4+rx9070xt-prs-amd-local` |
+| Also | 100 open LarpCity pull requests ([list](docs/larp-amd-9070xt.md#open-larpcity-pull-requests)), fixes from VODKA and clancy-larp |
 | Tested on | RX 9070 XT 16 GB, Ryzen 7 9700X, 32 GB RAM, Windows 11, game build 1.0.2.1 |
 
 ### What it adds on top of LarpCity
 
-- **Stutter:** upload memory and copy heaps made ahead on their own thread ([#3662](https://github.com/larpcity/larp/pull/3662)), pipeline wait budget and cold-pipeline drop window ([#4413](https://github.com/larpcity/larp/pull/4413)), the game's thread priorities capped at above normal ([MiniXS #501](https://github.com/Androtim/MiniXS/pull/501), `LARP_TITLE_PRIORITY_MAX`), and the game's fence spin replaced with `WaitOnAddress` ([#4477](https://github.com/larpcity/larp/pull/4477)).
-- **GPU time:** targeted per-resource barriers ([#3569](https://github.com/larpcity/larp/pull/3569)), ray-tracing counts buffer in VRAM ([#2335](https://github.com/larpcity/larp/pull/2335)), hand-written replacement shaders ([#2890](https://github.com/larpcity/larp/pull/2890), [#3511](https://github.com/larpcity/larp/pull/3511), [#1965](https://github.com/larpcity/larp/pull/1965)).
-- **Fixes:** device removed on an F10 upscaler switch with FSR frame generation ([#4011](https://github.com/larpcity/larp/pull/4011)), black phone photos on AMD ([#2259](https://github.com/larpcity/larp/pull/2259)), sparse tile ordering ([iceboerg00/larp-amd](https://github.com/iceboerg00/larp-amd)), NaN guards in 11 replacement shaders ([MiniXS](https://github.com/Androtim/MiniXS)), diagnostic notes ([#4428](https://github.com/larpcity/larp/pull/4428)).
-- **Frame generation:** AMD FidelityFX proxy swap chain for FSR 2x pacing ([#3624](https://github.com/larpcity/larp/pull/3624), `LARP_FSR_PROXY=1`), with the FSR version picked by `LARP_FSR_FG_VERSION` (`3.1` by default, `4.0` tested).
-- **From LarpCity `main`:** DirectStorage, XMA audio, system dialog, loader and pipeline warm-manifest fixes, f16 interpolation accuracy, and more ([full list](docs/larp-amd-9070xt.md#fixes-from-larpcity-main)).
-- **DualSense:** USB audio haptics no longer muted by the HID reports, Xbox rumble fused into them or turned off ([#1909](https://github.com/larpcity/larp/pull/1909), `LARP_HAPTICS_RUMBLE_MIX=0` for PS5-only haptics), and HID rumble back when haptics is switched off in F10.
+- **Frame generation:** AMD FidelityFX proxy swap chain for FSR 2x pacing ([#3624](https://git.larpcity.xyz/larpcity/larp/pulls/3624), `LARP_FSR_PROXY=1`), FSR 3.1 by default (`LARP_FSR_FG_VERSION`); the FSR 3.1 frame generation car-smear, screen-edge and car-shadow fix ([#4130](https://git.larpcity.xyz/larpcity/larp/pulls/4130), wired into the proxy path here); even frame pacing while FSR generates ([clancy-larp](https://github.com/ka1qux/clancy-larp)); the title's camera turn limit taken out for correct motion vectors in fast turns ([#3362](https://git.larpcity.xyz/larpcity/larp/pulls/3362)).
+- **Stutter:** upload memory and copy heaps made ahead on their own thread ([#3662](https://git.larpcity.xyz/larpcity/larp/pulls/3662)), pipeline wait budget and cold-pipeline drop window ([#4413](https://git.larpcity.xyz/larpcity/larp/pulls/4413)), the game's thread priorities capped at above normal ([MiniXS #501](https://github.com/Androtim/MiniXS/pull/501), `LARP_TITLE_PRIORITY_MAX`), a 25 ms fence wait safety net ([#5602](https://git.larpcity.xyz/larpcity/larp/pulls/5602)), and an opt-in direct-write feed ([#1931](https://git.larpcity.xyz/larpcity/larp/pulls/1931), `LARP_FEED_DIRECT`).
+- **GPU time:** targeted per-resource barriers ([#3569](https://git.larpcity.xyz/larpcity/larp/pulls/3569)), hand-written replacement shaders ([#2890](https://git.larpcity.xyz/larpcity/larp/pulls/2890), [#3511](https://git.larpcity.xyz/larpcity/larp/pulls/3511), [#1965](https://git.larpcity.xyz/larpcity/larp/pulls/1965)), and the AMD pull requests of the sweep (RDNA 4 f16 narrowing #2580, no copy-queue global barriers #2593, fewer unasked pipelines #3349, Anti-Lag 2 frame delay #5248, ISA fixes #2095).
+- **Fixes:** device removed on an F10 upscaler switch with FSR frame generation ([#4011](https://git.larpcity.xyz/larpcity/larp/pulls/4011)), black phone photos on AMD ([#2259](https://git.larpcity.xyz/larpcity/larp/pulls/2259)), water-edge halos ([VODKA](https://github.com/skuza-oss/vodka), LarpCity #1816), sparse tile ordering ([iceboerg00/larp-amd](https://github.com/iceboerg00/larp-amd)), NaN guards in 11 replacement shaders ([MiniXS](https://github.com/Androtim/MiniXS)), and about 90 open LarpCity fixes ([list](docs/larp-amd-9070xt.md#open-larpcity-pull-requests)).
+- **DualSense:** USB audio haptics no longer muted by the HID reports, Xbox rumble fused into them or turned off ([#1909](https://git.larpcity.xyz/larpcity/larp/pulls/1909), `LARP_HAPTICS_RUMBLE_MIX=0` for PS5-only haptics), and HID rumble back when haptics is switched off in F10.
 
 **Full list with authors, the settings used on the RX 9070 XT, build and install steps, and how to go
 back: [docs/larp-amd-9070xt.md](docs/larp-amd-9070xt.md).**
@@ -34,14 +34,15 @@ back: [docs/larp-amd-9070xt.md](docs/larp-amd-9070xt.md).**
 ### Credits
 
 All of the changes above are other people's work, kept with their authors in the git history:
-LarpCity and its contributors, mynzjerko, Altroo, Juliano Laranjeira, SteamEngineAmur, Bud-Open,
-LUIS LARIOS, Daniel Liu, Luislariosss, Ming, LeoooChen, scratchyone, the authors of the 21 fixes from
-LarpCity `main`, iceboerg00, Androtim, and ByBogdy (whose notes pointed to #3569). Fork maintenance and testing: Fred, with Claude Code.
+LarpCity and its contributors, the authors of the 100 open pull requests carried here, P2xe1,
+mynzjerko, Altroo, Juliano Laranjeira, Bud-Open, LUIS LARIOS, Daniel Liu, Luislariosss, Ming,
+LeoooChen, scratchyone, UlisesVoxer, skuza-oss (VODKA), ka1qux (clancy-larp), iceboerg00, Androtim, and
+ByBogdy (whose notes pointed to #3569). Fork maintenance and testing: Fred, with Claude Code.
 See [docs/larp-amd-9070xt.md#credits](docs/larp-amd-9070xt.md#credits).
 
 ### Reporting problems
 
-A bug that also happens on upstream LarpCity goes to [larpcity/larp issues](https://github.com/larpcity/larp/issues).
+A bug that also happens on upstream LarpCity goes to [LarpCity issues](https://git.larpcity.xyz/larpcity/larp/issues).
 Issues here are for what only happens with this build: give the build label from the log, your card and
 driver, and attach `logs\play.log`. See [Contributing](docs/larp-amd-9070xt.md#contributing).
 
