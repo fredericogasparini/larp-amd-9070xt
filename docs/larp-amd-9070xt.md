@@ -24,11 +24,11 @@ like LarpCity, and every change keeps its original author in the git history.
 
 | | |
 |---|---|
-| Upstream | [LarpCity](https://git.larpcity.xyz/larpcity/larp) (moved from GitHub to its own Forgejo; [GitHub mirror](https://github.com/larpcity/larp)), tag `v1.3.1-amd-rc.4` (`2554c234`) |
-| Build label | `v1.3.1-amd-rc.4+rx9070xt-prs-amd-local` (set with `LARP_BUILD` when building) |
+| Upstream | [LarpCity](https://git.larpcity.xyz/larpcity/larp) (moved from GitHub to its own Forgejo; [GitHub mirror](https://github.com/larpcity/larp)), AMD release `v1.3.1` (branch `release/amd-v1.3.1`, `87f90178`): tag `v1.3.1-amd-rc.4` (`2554c234`) plus #3293, #3316, #3327 and #5951 |
+| Build label | `v1.3.1-amd-9070xt.1` (set with `LARP_BUILD` when building) |
 | On top | This fork's own changes (below), 100 open LarpCity pull requests that apply on the AMD line (see [Open LarpCity pull requests](#open-larpcity-pull-requests)), and a few fixes from other projects (see [From other projects](#from-other-projects)) |
 | Game build | Retail 1.0.2.1 for the build-specific hooks (weather fix, vignette, first-person view, camera turn limit). Everything else does not depend on the game build. |
-| Tested on | RX 9070 XT 16 GB, Ryzen 7 9700X, 32 GB RAM, Windows 11, 2560x1440 swap chain shown on a 1080p monitor, FSR + FSR 3.1 frame generation 2x through AMD's proxy swap chain, DualSense over USB |
+| Tested on | RX 9070 XT 16 GB, Ryzen 7 9700X, 32 GB RAM, Windows 11, 2560x1440 swap chain shown on a 1080p monitor, FSR + FSR frame generation 2x (3.1, then 4.0) through AMD's proxy swap chain, DualSense over USB |
 
 LarpCity's rc.4 already holds what this fork used to carry from LarpCity `main` and the ray-tracing
 counts buffer in VRAM, so those are no longer fork changes: #4477, #4178, #4726, #4584, #4293, #4014, #3292, #4668, #3307, #4912, #4447, #4362, #3062, #3772, #3658, #3593, #4221, #4897, #1061, #1078, #3978 and #2335. See the upstream release notes for everything else rc.4 brings.
@@ -36,7 +36,7 @@ counts buffer in VRAM, so those are no longer fork changes: #4477, #4178, #4726,
 ## What this fork adds
 
 Each row is an upstream pull request (open unless marked otherwise) or a fork commit, applied on top
-of `v1.3.1-amd-rc.4`. Where it needed changes to fit this line, the last column says so.
+of LarpCity's AMD `v1.3.1`. Where it needed changes to fit this line, the last column says so.
 
 ### GPU: stability and correctness
 
@@ -97,6 +97,15 @@ The real PS5-style haptics need the DualSense on **USB** and its Windows audio e
 **Speakers (DualSense Wireless Controller)** enabled (Sound settings, or Device Manager). The log says
 `haptics: playing PadHaptics ... on DualSense channels 3 and 4` when it works, and
 `no 4-channel DualSense audio endpoint` when Windows has that endpoint disabled.
+
+## New in v1.3.1-amd-9070xt.1
+
+| Change | Source | Author | What it does |
+|---|---|---|---|
+| LarpCity AMD `v1.3.1` final | [release/amd-v1.3.1](https://github.com/larpcity/larp/tree/release/amd-v1.3.1) | LarpCity, amazedturnip, Yahiake | The four fixes since rc.4: system language lookup (#3293), long `winmm.dll` path (#3316), `SizeMB` overflow (#3327, already here), frame-generation size warning (#5951). No shader changes. |
+| Residency priority gated by the local budget | [#6086](https://github.com/larpcity/larp/pull/6086) | RedactedMule | Tiered residency priorities only when the DXGI local budget is at least 7 GiB; `LARP_RESIDENCY_PRIORITY=1`/`0` forces it. Reads the switch with a local three-state reader (main's `switch::asked` is not on this line). |
+| Deferred rectangle read revalidates its piece | [#6194](https://github.com/larpcity/larp/pull/6194) | Yahiake | A deferred read of a texture rectangle checks its piece again and leases its arena page, instead of reading memory that moved. |
+| FSR, pacing and alias-sharing switches keep the pipeline cache | [#6192](https://github.com/larpcity/larp/pull/6192) (adapted) | mihalij, Fred | Every `LARP_*` variable not listed as runtime-only entered the pipeline blobs' identity, so switching `LARP_FSR_FG_VERSION` between 3.1 and 4.0 threw away every compiled pipeline and the next session compiled them again in play. `LARP_ALIAS_SHARE` (#6192), `LARP_EVEN_PACING`, `LARP_FSR_VERSION`, `LARP_FSR_FG_VERSION` and `LARP_FSR_PROXY` are now runtime-only. |
 
 ## From other projects
 
@@ -281,7 +290,7 @@ so build from a short drive letter:
 ```powershell
 subst L: C:\path\to\larp-amd-9070xt
 cd L:\
-$env:LARP_BUILD = 'v1.3.1-amd-rc.4+rx9070xt-prs-amd-local'
+$env:LARP_BUILD = 'v1.3.1-amd-9070xt.1'
 cargo build --release -p larp
 cargo test --release -p larp-hle -p larp-game -p larp-gpu --lib
 cd C:\
@@ -296,14 +305,14 @@ BLAKE3-checked) into `target\ffx-fg-v2.4.0\`, so the first build needs the inter
 ## Installing over a LarpCity folder
 
 1. Start from a working LarpCity **AMD** folder of the matching upstream release (the
-   `v1.3.1-amd-rc.4` FULL package), with `configure.cmd` already run.
+   `v1.3.1` AMD FULL package, or `v1.3.1-amd-rc.4`), with `configure.cmd` already run.
 2. Close the game, keep a copy of `bin\larp.exe`, and copy the fork's `larp.exe` over it.
 3. Keep a copy of `bin\shader-replace\` and replace it with the contents of `target\shader-replace\`.
    The shaders are loaded from disk at start and checked; a bad file is refused, not used.
 4. Create `user.env` beside `options.ini` with the lines in [Settings](#settings-used-on-the-rx-9070-xt)
    (at least `LARP_FSR_PROXY=1`).
 5. Start the game. The first start translates part of the shaders again. The log (`logs\play.log`)
-   shows the `v1.3.1-amd-rc.4+rx9070xt-prs-amd-local` build, `FSR proxy: AMD FidelityFX swap chain
+   shows the `v1.3.1-amd-9070xt.1` build, `FSR proxy: AMD FidelityFX swap chain
    enabled`, and `version=3.1.6` on the `FSR frame generation: context made` line.
 
 ## Going back

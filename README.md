@@ -4,7 +4,7 @@
 [![Upstream: LarpCity](https://img.shields.io/badge/upstream-larpcity%2Flarp-informational)](https://github.com/larpcity/larp)
 
 **larp-amd-9070xt** is a personal fork of [LarpCity](https://git.larpcity.xyz/larpcity/larp) tuned and tested on an
-**AMD Radeon RX 9070 XT**. It is LarpCity's AMD release candidate `v1.3.1-amd-rc.4` plus 100 open
+**AMD Radeon RX 9070 XT**. It is LarpCity's AMD release `v1.3.1` plus 102 open
 LarpCity pull requests that apply on the AMD line, this fork's own changes, and a few fixes from other
 projects, all tested together on that card: fewer stutters, targeted barriers, faster replacement
 shaders, AMD's proxy swap chain for smooth FSR frame generation, the FSR 3.1 frame generation car-smear
@@ -15,9 +15,9 @@ affiliated with or endorsed by the game's developer or publisher, nor by the Lar
 
 | | |
 |---|---|
-| Based on | LarpCity tag [`v1.3.1-amd-rc.4`](https://git.larpcity.xyz/larpcity/larp/src/tag/v1.3.1-amd-rc.4) (`2554c234`); LarpCity moved from GitHub to [git.larpcity.xyz](https://git.larpcity.xyz/larpcity/larp) |
-| Build label | `v1.3.1-amd-rc.4+rx9070xt-prs-amd-local` |
-| Also | 100 open LarpCity pull requests ([list](docs/larp-amd-9070xt.md#open-larpcity-pull-requests)), fixes from VODKA and clancy-larp |
+| Based on | LarpCity's AMD release `v1.3.1` (branch [`release/amd-v1.3.1`](https://github.com/larpcity/larp/tree/release/amd-v1.3.1), `87f90178`): rc.4 (`2554c234`) plus four small fixes |
+| Build label | `v1.3.1-amd-9070xt.1` |
+| Also | 102 open LarpCity pull requests ([list](docs/larp-amd-9070xt.md#open-larpcity-pull-requests)), fixes from VODKA and clancy-larp |
 | Tested on | RX 9070 XT 16 GB, Ryzen 7 9700X, 32 GB RAM, Windows 11, game build 1.0.2.1 |
 
 ### What it adds on top of LarpCity
@@ -34,7 +34,7 @@ back: [docs/larp-amd-9070xt.md](docs/larp-amd-9070xt.md).**
 ### Credits
 
 All of the changes above are other people's work, kept with their authors in the git history:
-LarpCity and its contributors, the authors of the 100 open pull requests carried here, P2xe1,
+LarpCity and its contributors, the authors of the 102 open pull requests carried here, P2xe1,
 mynzjerko, Altroo, Juliano Laranjeira, Bud-Open, LUIS LARIOS, Daniel Liu, Luislariosss, Ming,
 LeoooChen, scratchyone, UlisesVoxer, skuza-oss (VODKA), ka1qux (clancy-larp), iceboerg00, Androtim, and
 ByBogdy (whose notes pointed to #3569). Fork maintenance and testing: Fred, with Claude Code.
