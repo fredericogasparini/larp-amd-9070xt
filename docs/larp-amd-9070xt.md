@@ -25,7 +25,7 @@ like LarpCity, and every change keeps its original author in the git history.
 | | |
 |---|---|
 | Upstream | [LarpCity](https://git.larpcity.xyz/larpcity/larp) (moved from GitHub to its own Forgejo; [GitHub mirror](https://github.com/larpcity/larp)), AMD release `v1.3.1` (branch `release/amd-v1.3.1`, `87f90178`): tag `v1.3.1-amd-rc.4` (`2554c234`) plus #3293, #3316, #3327 and #5951 |
-| Build label | `v1.3.1-amd-9070xt.1` (set with `LARP_BUILD` when building) |
+| Build label | `v1.3.1-amd-9070xt.3` (set with `LARP_BUILD` when building) |
 | On top | This fork's own changes (below), 100 open LarpCity pull requests that apply on the AMD line (see [Open LarpCity pull requests](#open-larpcity-pull-requests)), and a few fixes from other projects (see [From other projects](#from-other-projects)) |
 | Game build | Retail 1.0.2.1 for the build-specific hooks (weather fix, vignette, first-person view, camera turn limit). Everything else does not depend on the game build. |
 | Tested on | RX 9070 XT 16 GB, Ryzen 7 9700X, 32 GB RAM, Windows 11, 2560x1440 swap chain shown on a 1080p monitor, FSR + FSR frame generation 2x (3.1, then 4.0) through AMD's proxy swap chain, DualSense over USB |
@@ -98,7 +98,7 @@ The real PS5-style haptics need the DualSense on **USB** and its Windows audio e
 `haptics: playing PadHaptics ... on DualSense channels 3 and 4` when it works, and
 `no 4-channel DualSense audio endpoint` when Windows has that endpoint disabled.
 
-## New in v1.3.1-amd-9070xt.1
+## New in v1.3.1-amd-9070xt.3
 
 | Change | Source | Author | What it does |
 |---|---|---|---|
@@ -290,7 +290,7 @@ so build from a short drive letter:
 ```powershell
 subst L: C:\path\to\larp-amd-9070xt
 cd L:\
-$env:LARP_BUILD = 'v1.3.1-amd-9070xt.1'
+$env:LARP_BUILD = 'v1.3.1-amd-9070xt.3'
 cargo build --release -p larp
 cargo test --release -p larp-hle -p larp-game -p larp-gpu --lib
 cd C:\
@@ -312,7 +312,7 @@ BLAKE3-checked) into `target\ffx-fg-v2.4.0\`, so the first build needs the inter
 4. Create `user.env` beside `options.ini` with the lines in [Settings](#settings-used-on-the-rx-9070-xt)
    (at least `LARP_FSR_PROXY=1`).
 5. Start the game. The first start translates part of the shaders again. The log (`logs\play.log`)
-   shows the `v1.3.1-amd-9070xt.1` build, `FSR proxy: AMD FidelityFX swap chain
+   shows the `v1.3.1-amd-9070xt.3` build, `FSR proxy: AMD FidelityFX swap chain
    enabled`, and `version=3.1.6` on the `FSR frame generation: context made` line.
 
 ## Going back

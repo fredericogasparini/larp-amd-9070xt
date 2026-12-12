@@ -16,7 +16,7 @@ affiliated with or endorsed by the game's developer or publisher, nor by the Lar
 | | |
 |---|---|
 | Based on | LarpCity's AMD release `v1.3.1` (branch [`release/amd-v1.3.1`](https://github.com/larpcity/larp/tree/release/amd-v1.3.1), `87f90178`): rc.4 (`2554c234`) plus four small fixes |
-| Build label | `v1.3.1-amd-9070xt.1` |
+| Build label | `v1.3.1-amd-9070xt.3` |
 | Also | 102 open LarpCity pull requests ([list](docs/larp-amd-9070xt.md#open-larpcity-pull-requests)), fixes from VODKA and clancy-larp |
 | Tested on | RX 9070 XT 16 GB, Ryzen 7 9700X, 32 GB RAM, Windows 11, game build 1.0.2.1 |
 
