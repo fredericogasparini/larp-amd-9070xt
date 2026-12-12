@@ -51,7 +51,7 @@ const STALE: &str = "another build's, replaced at the next save";
 /// Variables of these names change nothing a blob's name follows from:
 /// runtime knobs, logging, stall and crash diagnostics, and this switch
 /// itself.
-const RUNTIME_ONLY: [&str; 19] = [
+const RUNTIME_ONLY: [&str; 24] = [
     "LARP_PRELOAD",
     "LARP_KEEP_GRAPHICS_PIPELINES",
     "LARP_KEEP_DRAWN_PIPELINES",
@@ -67,6 +67,15 @@ const RUNTIME_ONLY: [&str; 19] = [
     "LARP_TRACY_FINE",
     "LARP_TRACY_WAIT",
     "LARP_WARM_MANIFEST",
+    // Alias-pool sharing selects resource backing memory, independent of the PSO description
+    // (larpcity/larp#6192).
+    "LARP_ALIAS_SHARE",
+    // Frame pacing and AMD FSR: the upscaler and frame generator build their own pipelines in
+    // AMD's DLLs, never through these blobs.
+    "LARP_EVEN_PACING",
+    "LARP_FSR_VERSION",
+    "LARP_FSR_FG_VERSION",
+    "LARP_FSR_PROXY",
     "LARP_STALL_S",
     "LARP_STACKS",
     "LARP_STACKS_AT_KILL",
@@ -770,6 +779,9 @@ mod tests {
             ("LARP_STACKS", "10,60"),
             ("LARP_STACKS_AT_KILL", "1"),
             ("LARP_TITLE_WATCHDOG", "0"),
+            ("LARP_ALIAS_SHARE", "0"),
+            ("LARP_FSR_FG_VERSION", "4.0"),
+            ("LARP_FSR_PROXY", "1"),
         ] {
             assert_eq!(with(Some((key, value))), base, "{key}={value} changed the identity");
         }
