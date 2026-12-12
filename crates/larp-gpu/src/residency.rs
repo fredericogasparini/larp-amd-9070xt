@@ -25,8 +25,9 @@
 //! Note: D3D12 requires `SetResidencyPriority` to be called on committed
 //! resources or on the owning `ID3D12Heap` (never on placed resources).
 //!
-//! Enabled by default; set `LARP_RESIDENCY_PRIORITY=0` (or `off`/`false`/`no`)
-//! to disable for A/B testing.
+//! Enabled by default only when the effective DXGI local-memory budget is at
+//! least 7 GiB. Set `LARP_RESIDENCY_PRIORITY=1` to force it on, or `0`/`off`/
+//! `false`/`no` to force it off for A/B testing.
 
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -94,13 +95,51 @@ fn flag_on(value: Option<&std::ffi::OsStr>) -> bool {
         })
 }
 
-/// Whether WDDM residency priority tagging is active (`LARP_RESIDENCY_PRIORITY`, default on).
+const MIN_DEFAULT_LOCAL_BUDGET_BYTES: u64 = 7 << 30;
+
+/// The explicit `LARP_RESIDENCY_PRIORITY` override, read once through
+/// the shared three-state switch parser (`larp_core::switch::asked`):
+/// on/off words are `Some`, unset/empty/unknown (a typo included) and
+/// non-text values are `None`, so the budget default stays in effect
+/// rather than an unrecognized word forcing residency on below the
+/// gate. Cached here because `enabled` may be asked before the host
+/// (and the budget) exists, and the shared reader warns per call.
+fn residency_override() -> Option<bool> {
+    static OVERRIDE: OnceLock<Option<bool>> = OnceLock::new();
+    *OVERRIDE.get_or_init(|| larp_core::switch::asked("LARP_RESIDENCY_PRIORITY"))
+}
+
+fn default_enabled_for_local_budget(budget: Option<u64>) -> bool {
+    budget.is_some_and(|budget| budget >= MIN_DEFAULT_LOCAL_BUDGET_BYTES)
+}
+
+fn enabled_for_local_budget(budget: Option<u64>, override_setting: Option<bool>) -> bool {
+    override_setting.unwrap_or_else(|| default_enabled_for_local_budget(budget))
+}
+
+/// Whether WDDM residency priority tagging is active. The default uses the
+/// effective DXGI local budget (including `--card-budget`), not nominal VRAM.
 #[inline]
 pub(crate) fn enabled() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
+    if let Some(on) = ON.get() {
+        return *on;
+    }
+    let override_setting = residency_override();
+    // Do not cache a pre-host answer: the budget is not available until the
+    // D3D12 host is published. Unknown budget defaults conservatively to off.
+    if crate::host::host_if_initialized().is_none() {
+        return override_setting.unwrap_or(false);
+    }
+    let budget = crate::cardmem::residency_budget();
+    let on = enabled_for_local_budget(budget, override_setting);
     *ON.get_or_init(|| {
-        let on = flag_on(std::env::var_os("LARP_RESIDENCY_PRIORITY").as_deref());
-        tracing::info!(on, "residency: WDDM tiered residency priorities (LARP_RESIDENCY_PRIORITY)");
+        tracing::info!(
+            on,
+            local_budget_mib = ?budget.map(|bytes| bytes >> 20),
+            override_setting = ?override_setting,
+            "residency: WDDM tiered residency priorities (LARP_RESIDENCY_PRIORITY)"
+        );
         on
     })
 }
@@ -231,18 +270,31 @@ mod tests {
     };
     use windows::Win32::Graphics::Dxgi::Common::DXGI_SAMPLE_DESC;
 
-    use super::{Priority, counts, flag_on, for_texture_flags, set_heap, set_resource};
+    use super::{
+        Priority, counts, enabled_for_local_budget, flag_on, for_texture_flags, set_heap,
+        set_resource,
+    };
 
     #[test]
-    fn env_flag_defaults_on_and_respects_disable_values() {
-        assert!(flag_on(None));
-        assert!(flag_on(Some(OsStr::new(""))));
-        assert!(flag_on(Some(OsStr::new("1"))));
-        assert!(flag_on(Some(OsStr::new("on"))));
-        assert!(flag_on(Some(OsStr::new("true"))));
+    fn env_flag_parses_explicit_overrides_and_empty_means_default() {
+        // Through the shared three-state reader (`asked_in`): on/off
+        // words are explicit, unset/empty/unknown are the budget default.
+        let setting = |v: Option<&str>| {
+            larp_core::switch::asked_in("LARP_RESIDENCY_PRIORITY", v.map(OsStr::new))
+        };
+        assert_eq!(setting(None), None);
+        assert_eq!(setting(Some("")), None);
+        assert_eq!(setting(Some("  ")), None);
+        assert_eq!(setting(Some("1")), Some(true));
+        assert_eq!(setting(Some("on")), Some(true));
+        assert_eq!(setting(Some("true")), Some(true));
+        assert_eq!(setting(Some("\"off\"")), Some(false));
         for off in ["0", "off", "OFF", "false", "FALSE", "no", "NO", " 0 ", "off\r\n", "\tfalse "] {
-            assert!(!flag_on(Some(OsStr::new(off))), "{off:?} should disable residency priorities");
+            assert_eq!(setting(Some(off)), Some(false), "{off:?} should disable residency priorities");
         }
+        // An unrecognized word is not an override: the budget gate keeps
+        // deciding instead of a typo forcing residency on.
+        assert_eq!(setting(Some("treu")), None);
     }
 
     #[test]
@@ -255,6 +307,18 @@ mod tests {
         for off in ["0", "off", "OFF", "false", "no", " 0 ", "0\r\n"] {
             assert!(!flag_on(Some(OsStr::new(off))), "{off:?} should leave the alias pool's priority alone");
         }
+    }
+
+    #[test]
+    fn low_effective_budget_defaults_to_normal_but_explicit_override_wins() {
+        const GIB: u64 = 1 << 30;
+        assert!(!enabled_for_local_budget(None, None));
+        assert!(!enabled_for_local_budget(Some(6 * GIB + (800 << 20)), None));
+        assert!(!enabled_for_local_budget(Some(7 * GIB - 1), None));
+        assert!(enabled_for_local_budget(Some(7 * GIB), None));
+        assert!(enabled_for_local_budget(Some(8 * GIB), None));
+        assert!(enabled_for_local_budget(Some(6 * GIB), Some(true)));
+        assert!(!enabled_for_local_budget(Some(12 * GIB), Some(false)));
     }
 
     #[test]
