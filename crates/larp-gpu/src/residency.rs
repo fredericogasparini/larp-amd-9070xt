@@ -97,8 +97,29 @@ fn flag_on(value: Option<&std::ffi::OsStr>) -> bool {
 
 const MIN_DEFAULT_LOCAL_BUDGET_BYTES: u64 = 7 << 30;
 
+/// Three-state switch word (larp_core::switch::asked_in on larpcity/larp main, not in the
+/// v1.3.1 AMD branch): `Some(true)` for an on word, `Some(false)` for an off word, `None`
+/// when unset, empty, or another value (that one with a warning).
+fn asked_in(name: &str, value: Option<&std::ffi::OsStr>) -> Option<bool> {
+    let value = value?;
+    let Some(text) = value.to_str() else {
+        tracing::warn!("{name}: the value is not text, its default is kept; use 1 or 0");
+        return None;
+    };
+    let word = text.trim().trim_matches(|c| c == '"' || c == '\'').trim().to_ascii_lowercase();
+    match word.as_str() {
+        "" => None,
+        "1" | "on" | "true" | "yes" => Some(true),
+        "0" | "off" | "false" | "no" => Some(false),
+        _ => {
+            tracing::warn!("{name}: {text:?} is not a switch word, its default is kept; use 1 or 0");
+            None
+        }
+    }
+}
+
 /// The explicit `LARP_RESIDENCY_PRIORITY` override, read once through
-/// the shared three-state switch parser (`larp_core::switch::asked`):
+/// the shared three-state switch parser ([`asked_in`]):
 /// on/off words are `Some`, unset/empty/unknown (a typo included) and
 /// non-text values are `None`, so the budget default stays in effect
 /// rather than an unrecognized word forcing residency on below the
@@ -106,7 +127,7 @@ const MIN_DEFAULT_LOCAL_BUDGET_BYTES: u64 = 7 << 30;
 /// (and the budget) exists, and the shared reader warns per call.
 fn residency_override() -> Option<bool> {
     static OVERRIDE: OnceLock<Option<bool>> = OnceLock::new();
-    *OVERRIDE.get_or_init(|| larp_core::switch::asked("LARP_RESIDENCY_PRIORITY"))
+    *OVERRIDE.get_or_init(|| asked_in("LARP_RESIDENCY_PRIORITY", std::env::var_os("LARP_RESIDENCY_PRIORITY").as_deref()))
 }
 
 fn default_enabled_for_local_budget(budget: Option<u64>) -> bool {
@@ -280,7 +301,7 @@ mod tests {
         // Through the shared three-state reader (`asked_in`): on/off
         // words are explicit, unset/empty/unknown are the budget default.
         let setting = |v: Option<&str>| {
-            larp_core::switch::asked_in("LARP_RESIDENCY_PRIORITY", v.map(OsStr::new))
+            super::asked_in("LARP_RESIDENCY_PRIORITY", v.map(OsStr::new))
         };
         assert_eq!(setting(None), None);
         assert_eq!(setting(Some("")), None);
